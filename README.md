@@ -117,6 +117,27 @@ Die APKs liegen danach unter `app/build/outputs/apk/debug/app-debug.apk` (News) 
 ./gradlew :core:testDebugUnitTest
 ```
 
+## Releases und F-Droid
+
+Bei jedem Push auf `main` baut der Workflow `Build` signierte Release-APKs. Für jede App, deren
+Code sich seit ihrem letzten Release geändert hat, legt er ein GitHub-Release an
+(`news-v1.8.<Lauf>` mit `news.apk`, `podfang-v1.0.<Lauf>` mit `podfang.apk`). Der `versionCode`
+ist die Laufnummer des Workflows und steigt damit von selbst. Von dort übernimmt das
+[F-Droid-Repo](https://mohnstollen.github.io/fdroid/) beide Apps.
+
+Dafür braucht das Repo unter *Settings → Secrets and variables → Actions* den Release-Schlüssel
+(PKCS12, Alias `release`, ein Schlüssel für beide Apps):
+
+- `ANDROID_KEYSTORE_BASE64`: der Schlüssel, Base64-kodiert (`base64 -w0 news-release.p12`)
+- `ANDROID_KEYSTORE_PASSWORD`: sein Passwort
+
+Ohne diese Secrets entstehen nur Debug-APKs und keine Releases. Den Schlüssel nie wechseln, sonst
+lassen sich Updates nicht mehr über die installierte App installieren. Lokal signiert Gradle mit
+denselben Werten, wenn `ANDROID_KEYSTORE_FILE` (Pfad) und `ANDROID_KEYSTORE_PASSWORD` gesetzt sind.
+
+`fdroid/news-icon.png` und `fdroid/podfang-icon.png` sind die Launcher-Icons als PNG für F-Droid,
+das die Vektor-Icons der Apps nicht darstellen kann. Bei einem neuen Icon bitte mit erneuern.
+
 ## Nextcloud-Synchronisation
 
 In der App unter **Einstellungen → Nextcloud-Synchronisation** einer von drei Wegen:
