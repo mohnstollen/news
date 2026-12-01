@@ -149,27 +149,31 @@ Die APKs liegen danach unter `app/build/outputs/apk/debug/app-debug.apk` (News) 
 ./gradlew :core:testDebugUnitTest
 ```
 
-## Releases und Updates
+## Releases und F-Droid
 
-Jede App hat ihre Version an einer Stelle: `appVersion` in `app/build.gradle.kts` (News) bzw.
-`podfang/build.gradle.kts` (Podfang); der Versionscode folgt daraus (1.2.3 → 10203). Für ein Release:
+Bei jedem Push auf `main` baut der Workflow `Build` signierte Release-APKs. Für jede App, deren
+Code sich seit ihrem letzten Release geändert hat, legt er ein GitHub-Release an
+(`news-v1.9.<Lauf>` mit `news.apk`, `podfang-v1.1.<Lauf>` mit `podfang.apk`). Der `versionCode`
+ist die Laufnummer des Workflows und steigt damit von selbst. Von dort übernimmt das
+[F-Droid-Repo](https://mohnstollen.github.io/fdroid/) beide Apps.
 
-1. `appVersion` erhöhen und committen.
-2. Den Tag `news-v<Version>` bzw. `podfang-v<Version>` setzen und pushen, z. B.
-   `git tag podfang-v1.1 && git push origin podfang-v1.1`.
+Dafür braucht das Repo unter *Settings → Secrets and variables → Actions* den Release-Schlüssel
+(PKCS12, Alias `release`, ein Schlüssel für beide Apps):
 
-Der Workflow `.github/workflows/release.yml` prüft, dass Tag und `appVersion` übereinstimmen, lässt die
-Tests laufen, baut die signierte Release-APK und veröffentlicht sie als GitHub-Release
-(`podfang-1.1.apk`). Dafür braucht das Repository unter **Settings → Secrets and variables → Actions**
-das Secret `RELEASE_KEYSTORE_BASE64` (der Signierschlüssel, base64-kodiert); `RELEASE_STORE_PASSWORD`,
-`RELEASE_KEY_ALIAS` und `RELEASE_KEY_PASSWORD` sind optional. Updates lassen sich nur mit demselben
-Schlüssel über eine installierte App installieren, also gut aufbewahren. Lokal signiert ein Release-Build,
-wenn `RELEASE_KEYSTORE` auf die Schlüsseldatei zeigt; sonst bleibt er unsigniert.
+- `ANDROID_KEYSTORE_BASE64`: der Schlüssel, Base64-kodiert (`base64 -w0 news-release.p12`)
+- `ANDROID_KEYSTORE_PASSWORD`: sein Passwort
+
+Ohne diese Secrets entstehen nur Debug-APKs und keine Releases. Den Schlüssel nie wechseln, sonst
+lassen sich Updates nicht mehr über die installierte App installieren. Lokal signiert Gradle mit
+denselben Werten, wenn `ANDROID_KEYSTORE_FILE` (Pfad) und `ANDROID_KEYSTORE_PASSWORD` gesetzt sind.
+
+`fdroid/news-icon.png` und `fdroid/podfang-icon.png` sind die Launcher-Icons als PNG für F-Droid,
+das die Vektor-Icons der Apps nicht darstellen kann. Bei einem neuen Icon bitte mit erneuern.
 
 **Update-Check in den Apps**: Einmal am Tag (beim Hintergrund-Update) sehen die Apps in der öffentlichen
 Release-Liste auf GitHub nach, ob es eine neuere Version mit ihrem Tag gibt, und melden sie einmal per
-Benachrichtigung; ein Tipp lädt die APK herunter. Unter Einstellungen → App stehen die installierte
-Version, „Jetzt prüfen“ und der Schalter zum Abschalten.
+Benachrichtigung; ein Tipp lädt die APK herunter. Wer über F-Droid aktualisiert, kann ihn unter
+Einstellungen → App abschalten; dort stehen auch die installierte Version und „Jetzt prüfen“.
 
 ## Nextcloud-Synchronisation
 
