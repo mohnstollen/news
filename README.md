@@ -73,6 +73,10 @@ sie nicht brauchen.
   Statistik, Podcasts entdecken, Gemerkt, Archiv). Kein Seitenmenü
 - **Podcast-Übersicht**: Cover, Erscheinungsrhythmus und alle Folgen mit Abspielen, Herunterladen und
   Einreihen; Einstellungen des Podcasts und Abbestellen. Aus jeder Folge erreichbar
+- **Podcasts-Tab sortieren und filtern**: alphabetisch, nach neuester Folge oder nach Zahl ungehörter Folgen;
+  Filter „Neu in 7 Tagen“ und „Neu in 30 Tagen“ (nach der neuesten Folge). Die Wahl bleibt gespeichert
+- **Updates pausieren** pro Podcast (Knopf in seiner Übersicht): Er wird beim Aktualisieren übersprungen,
+  erscheint im Raster blasser mit Pause-Zeichen; die Folgen bleiben. Datenbank Version 10
 - **Pro Podcast**: eigene Geschwindigkeit (eine Änderung im Player gilt dann nur für diesen Podcast) und
   „Anfang überspringen“ (10 bis 90 Sekunden, für Intro oder Werbung; nur bei noch nicht begonnenen
   Folgen). Unter den Einstellungen des Podcasts in seiner Übersicht
@@ -106,7 +110,7 @@ sie nicht brauchen.
   Gehörte Folgen werden auf Wunsch gelöscht, auf Wunsch schon kurz vor dem Ende („Abspann
   überspringen“: die letzten 10 bis 120 Sekunden zählen als gehört); Belegung und „Alle löschen“
   unter Einstellungen → Podcasts
-- **Warteschlange**: Länge jeder Folge und verbleibende Gesamtzeit; nach rechts wischen schiebt ans Ende
+- **Warteschlange**: Länge jeder Folge, ein Balken für das schon Gehörte, und die verbleibende Gesamtzeit; nach rechts wischen schiebt ans Ende
   („später“), nach links wischen nimmt heraus (mit Rückgängig); Reihenfolge mit Pfeilen ändern.
   Die laufende Folge bleibt drin, bis sie zu Ende gehört ist.
   Längen, die der Feed nicht nennt, lernt die App beim Abspielen

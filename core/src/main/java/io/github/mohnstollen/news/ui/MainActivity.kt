@@ -422,6 +422,9 @@ object AppIcons {
 
     val Download: ImageVector by lazy { icon("Download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z") }
 
+    /** Lines of falling length: sort. */
+    val Sort: ImageVector by lazy { icon("Sort", "M3,18h6v-2H3v2zM3,6v2h18V6H3zM3,13h12v-2H3v2z") }
+
     /** Wi-Fi: a download waits for it. */
     val Wifi: ImageVector by lazy {
         icon(

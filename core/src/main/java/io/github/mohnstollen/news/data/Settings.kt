@@ -65,6 +65,10 @@ data class Prefs(
     val updateUrl: String? = null,
     /** The version last announced by a notification, so it is announced once. */
     val updateNotified: String? = null,
+    /** Order of the podcast grid: [PodcastOrder.Sort] name. */
+    val podcastSort: String = PodcastOrder.Sort.TITLE.name,
+    /** Only podcasts with an episode from the last so many days; 0: all. */
+    val podcastFilterDays: Int = 0,
 ) {
     val syncConfigured: Boolean get() = ncServer.isNotBlank() && ncUser.isNotBlank()
 }
@@ -117,6 +121,8 @@ class SettingsStore(context: Context, private val defaults: Prefs = Prefs()) {
             updateVersion = sp.getString("updateVersion", d.updateVersion),
             updateUrl = sp.getString("updateUrl", d.updateUrl),
             updateNotified = sp.getString("updateNotified", d.updateNotified),
+            podcastSort = sp.getString("podcastSort", d.podcastSort)!!,
+            podcastFilterDays = sp.getInt("podcastFilterDays", d.podcastFilterDays),
         )
     }
 
@@ -156,6 +162,8 @@ class SettingsStore(context: Context, private val defaults: Prefs = Prefs()) {
             .putString("updateVersion", p.updateVersion)
             .putString("updateUrl", p.updateUrl)
             .putString("updateNotified", p.updateNotified)
+            .putString("podcastSort", p.podcastSort)
+            .putInt("podcastFilterDays", p.podcastFilterDays)
             .apply()
         _flow.value = p
     }

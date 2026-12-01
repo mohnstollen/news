@@ -44,6 +44,8 @@ data class Feed(
     val playbackSpeed: Float? = null,
     /** Seconds skipped at the start of an episode not begun yet (an intro); 0: none. */
     @ColumnInfo(defaultValue = "0") val skipIntroSeconds: Int = 0,
+    /** Left out of automatic updates, e.g. a podcast of no interest for now or one that stopped. */
+    @ColumnInfo(defaultValue = "0") val updatesPaused: Boolean = false,
 )
 
 @Entity(
@@ -313,6 +315,13 @@ data class FeedWithUnread(
     val unread: Int,
 )
 
+/** A podcast for the grid: open episodes, and when its newest episode came out (null: none yet). */
+data class PodcastEntry(
+    @Embedded val feed: Feed,
+    val unread: Int,
+    val latest: Long?,
+)
+
 data class ArticleListItem(
     val id: Long,
     val feedId: Long,
@@ -374,6 +383,16 @@ interface FeedDao {
             "FROM feeds f ORDER BY f.title COLLATE NOCASE",
     )
     fun observeWithUnread(): Flow<List<FeedWithUnread>>
+
+    @Query(
+        "SELECT f.*, (SELECT COUNT(*) FROM articles a WHERE a.feedId = f.id AND a.read = 0) AS unread, " +
+            "(SELECT MAX(a.pubDate) FROM articles a WHERE a.feedId = f.id) AS latest " +
+            "FROM feeds f ORDER BY f.title COLLATE NOCASE",
+    )
+    fun observePodcasts(): Flow<List<PodcastEntry>>
+
+    @Query("UPDATE feeds SET updatesPaused = :paused WHERE id = :id")
+    suspend fun setUpdatesPaused(id: Long, paused: Boolean)
 
     @Query("SELECT * FROM feeds ORDER BY title COLLATE NOCASE")
     suspend fun all(): List<Feed>
@@ -696,7 +715,7 @@ interface ArticleDao {
         Feed::class, Article::class, DeletedFeed::class, ArticleFts::class, QueueEntry::class, ListenEntry::class,
         PlayAction::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -793,9 +812,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Podcasts left out of automatic updates. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE feeds ADD COLUMN updatesPaused INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-            MIGRATION_8_9,
+            MIGRATION_8_9, MIGRATION_9_10,
         )
     }
 }

@@ -37,6 +37,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -175,6 +177,16 @@ fun QueueScreen(onBack: (() -> Unit)?, onOpenArticle: (Long) -> Unit) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        // How far it was heard, as a bar.
+                        val heard = Episodes.heardFraction(item.durationSeconds, item.playPosition)
+                        if (heard != null) {
+                            LinearProgressIndicator(
+                                progress = { heard },
+                                modifier = Modifier.padding(top = 6.dp, end = 8.dp).fillMaxWidth().height(3.dp),
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                drawStopIndicator = {},
+                            )
+                        }
                     }
                     EpisodePlayButton(item.id)
                     DownloadButton(item.id, item.downloaded, progress[item.id])

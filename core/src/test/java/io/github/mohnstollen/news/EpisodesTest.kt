@@ -73,6 +73,11 @@ class EpisodesTest {
         assertEquals("heard: from the start again, past the intro", 30_000L, Episodes.startPosition(episode.copy(playedAt = 1), skipIntroMs = 30_000))
         assertEquals("unknown length", 30_000L, Episodes.startPosition(episode.copy(durationSeconds = null), skipIntroMs = 30_000))
         assertEquals("too short for it", 0L, Episodes.startPosition(episode.copy(durationSeconds = 50), skipIntroMs = 30_000))
+        // The bar in the queue: how far it was heard.
+        assertEquals(0.5f, Episodes.heardFraction(1800, 900_000)!!, 0.001f)
+        assertNull("not begun", Episodes.heardFraction(1800, 0))
+        assertNull("length unknown", Episodes.heardFraction(null, 900_000))
+        assertEquals("never past the end", 1f, Episodes.heardFraction(1800, 2_000_000)!!, 0.001f)
         // With a 60-second end buffer, a position in the outro starts over.
         assertEquals(0L, Episodes.startPosition(episode.copy(playPosition = 1_750_000), endBufferMs = 60_000))
         assertEquals(1_700_000L, Episodes.startPosition(episode.copy(playPosition = 1_700_000), endBufferMs = 60_000))

@@ -869,5 +869,22 @@ class PodcastOptionsUiTest : UiTestBase() {
         compose.waitUntil(5_000) { feed().let { it.playbackSpeed == 1.5f && it.skipIntroSeconds == 30 } }
         waitFor("immer 1,5×")
         waitFor("überspringt 30 s am Anfang")
+
+        // Updates paused: said in the overview and left out of the automatic ones.
+        compose.onNodeWithText("Updates pausieren").performClick()
+        compose.waitUntil(5_000) { feed().updatesPaused }
+        waitFor("Updates pausiert")
+        compose.onNodeWithText("Updates fortsetzen").performClick()
+        compose.waitUntil(5_000) { !feed().updatesPaused }
+
+        // The grid: sorting and the filter by time are kept.
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        compose.onNodeWithContentDescription("Sortieren").performClick()
+        compose.onNodeWithText("Ungehörte Folgen").performClick()
+        compose.waitUntil(5_000) { context.container.settings.current.podcastSort == "UNHEARD" }
+        compose.onNodeWithText("Neu in 7 Tagen").performClick()
+        compose.waitUntil(5_000) { context.container.settings.current.podcastFilterDays == 7 }
+        // The seeded episodes are minutes old: the podcast stays.
+        waitFor("Beispielfeed")
     }
 }

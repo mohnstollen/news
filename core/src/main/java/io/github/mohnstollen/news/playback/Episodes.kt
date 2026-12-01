@@ -85,6 +85,13 @@ object Episodes {
         return item to startPosition(article, endBufferMs, (feed?.skipIntroSeconds ?: 0) * 1000L)
     }
 
+    /** How far an episode was heard, 0 to 1; null if not begun or its length is unknown. */
+    fun heardFraction(durationSeconds: Long?, playPositionMs: Long): Float? {
+        val total = durationSeconds?.takeIf { it > 0 }?.times(1000) ?: return null
+        if (playPositionMs <= 0) return null
+        return (playPositionMs.toFloat() / total).coerceIn(0f, 1f)
+    }
+
     /** Short status for lists: "45 Min", "noch 12 Min", "Gehört"; null if nothing is known. */
     fun label(durationSeconds: Long?, playPositionMs: Long, playedAt: Long): String? {
         if (playedAt > 0) return "Gehört"

@@ -71,12 +71,16 @@ class Repository(
         }
     }
 
-    /** Refreshes one feed, or all if [feedId] is null. Does nothing if a refresh is already running. */
+    /**
+     * Refreshes one feed, or all if [feedId] is null; "all" leaves out feeds whose updates are
+     * paused, one asked for by its id is fetched all the same. Does nothing if a refresh is
+     * already running.
+     */
     suspend fun refresh(feedId: Long?): RefreshResult = withContext(Dispatchers.IO) {
         if (!refreshMutex.tryLock()) return@withContext RefreshResult(0, 0, skipped = true)
         try {
             _refreshing.value = true
-            val feeds = if (feedId == null) feedDao.all() else listOfNotNull(feedDao.byId(feedId))
+            val feeds = if (feedId == null) feedDao.all().filter { !it.updatesPaused } else listOfNotNull(feedDao.byId(feedId))
             val parallel = Semaphore(4)
             val results = coroutineScope {
                 feeds.map { feed -> async { parallel.withPermit { feed to refreshFeed(feed) } } }.awaitAll()
