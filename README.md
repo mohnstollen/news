@@ -48,6 +48,16 @@ sie nicht brauchen.
 
 ## Nur News
 
+- **Neue Folgen melden**: nach einem Hintergrund-Update, pro Podcast an- und abschaltbar mit der Glocke in
+  seiner Übersicht. Eine Folge mit Cover und den Knöpfen „Abspielen“ und „Einreihen“, mehrere mit
+  „Alle einreihen“ (älteste zuerst); Texteinträge ohne Audiodatei werden nicht gemeldet
+- **Android Auto**: Warteschlange, Neu und Podcasts (als Cover-Raster) zum Durchblättern, mit Cover,
+  Restzeit und Hörfortschritt; Abspielen wie in der App (gespeicherte Stelle, oben in die Warteschlange),
+  nächste/vorherige Folge, 10 s zurück und 30 s vor. Sprachbefehle („Spiele Lage der Nation auf
+  Podfang“) finden den Podcast (neueste ungehörte Folge) oder eine Folge nach ihrem Titel; ohne
+  Treffer geht die Warteschlange weiter. Play ohne geladene Folge macht dort weiter, wo die
+  Warteschlange steht. Ohne Play Store muss in Android Auto unter Entwicklereinstellungen
+  „Unbekannte Quellen“ an sein
 - **Widget** für den Startbildschirm mit den neuesten ungelesenen Artikeln aller Feeds, eines
   Ordners oder eines einzelnen Feeds (pro Widget wählbar, auch mehrere nebeneinander) und mit
   eigenem, einstellbarem Aktualisierungsintervall
@@ -63,6 +73,13 @@ sie nicht brauchen.
   Statistik, Podcasts entdecken, Gemerkt, Archiv). Kein Seitenmenü
 - **Podcast-Übersicht**: Cover, Erscheinungsrhythmus und alle Folgen mit Abspielen, Herunterladen und
   Einreihen; Einstellungen des Podcasts und Abbestellen. Aus jeder Folge erreichbar
+- **Podcasts-Tab sortieren und filtern**: alphabetisch, nach neuester Folge oder nach Zahl ungehörter Folgen;
+  Filter „Neu in 7 Tagen“ und „Neu in 30 Tagen“ (nach der neuesten Folge). Die Wahl bleibt gespeichert
+- **Updates pausieren** pro Podcast (Knopf in seiner Übersicht): Er wird beim Aktualisieren übersprungen,
+  erscheint im Raster blasser mit Pause-Zeichen; die Folgen bleiben. Datenbank Version 10
+- **Pro Podcast**: eigene Geschwindigkeit (eine Änderung im Player gilt dann nur für diesen Podcast) und
+  „Anfang überspringen“ (10 bis 90 Sekunden, für Intro oder Werbung; nur bei noch nicht begonnenen
+  Folgen). Unter den Einstellungen des Podcasts in seiner Übersicht
 - **Cover**: in den Listen als Vorschaubild, groß im Player und klein im Mini-Player; zwischengespeichert,
   also auch offline sichtbar
 - **Kapitel** im Player: aus dem Feed (Podlove Simple Chapters), aus einer verlinkten Kapiteldatei
@@ -72,8 +89,16 @@ sie nicht brauchen.
   (0,8× bis 2×, auch direkt in der Folge umschaltbar), 10 s zurück / 30 s vor, Steuerung über
   Benachrichtigung, Sperrbildschirm, Kopfhörer und Bluetooth. Auf dem Sperrbildschirm und in der
   Benachrichtigung: vorherige/nächste Folge (aus der Warteschlange), 10 s zurück und 30 s vor; welches
-  Paar neben Play liegt, ist einstellbar (manche Handys zeigen dort nur zwei Knöpfe). Jede Folge merkt
+  Paar neben Play liegt, ist einstellbar (manche Handys zeigen dort nur zwei Knöpfe); zurück liegt immer links
+  von vor, wie im Player der App. Jede Folge merkt
   sich, wo sie aufgehört hat; zu Ende gehörte Folgen gelten als gelesen
+- **Android Auto**: Warteschlange, Neu und Podcasts (als Cover-Raster) zum Durchblättern, mit Cover,
+  Restzeit und Hörfortschritt; Abspielen wie in der App (gespeicherte Stelle, oben in die Warteschlange),
+  nächste/vorherige Folge, 10 s zurück und 30 s vor. Sprachbefehle („Spiele Lage der Nation auf
+  Podfang“) finden den Podcast (neueste ungehörte Folge) oder eine Folge nach ihrem Titel; ohne
+  Treffer geht die Warteschlange weiter. Play ohne geladene Folge macht dort weiter, wo die
+  Warteschlange steht. Ohne Play Store muss in Android Auto unter Entwicklereinstellungen
+  „Unbekannte Quellen“ an sein
 - **Widget** für den Startbildschirm, ein Widget für alle Größen: ab 2×1 Cover, Folge und Play/Pause,
   ab 4×1 zusätzlich 10 s zurück, 30 s vor und nächste Folge, ab 4×2 die nächsten drei Folgen der
   Warteschlange. Zeigt die laufende Folge mit verbleibender Zeit (läuft beim Abspielen mit) oder, wenn
@@ -85,10 +110,17 @@ sie nicht brauchen.
   Gehörte Folgen werden auf Wunsch gelöscht, auf Wunsch schon kurz vor dem Ende („Abspann
   überspringen“: die letzten 10 bis 120 Sekunden zählen als gehört); Belegung und „Alle löschen“
   unter Einstellungen → Podcasts
-- **Warteschlange**: Länge jeder Folge und verbleibende Gesamtzeit; nach rechts wischen schiebt ans Ende
+- **Warteschlange**: Länge jeder Folge, ein Balken für das schon Gehörte, und die verbleibende Gesamtzeit; nach rechts wischen schiebt ans Ende
   („später“), nach links wischen nimmt heraus (mit Rückgängig); Reihenfolge mit Pfeilen ändern.
   Die laufende Folge bleibt drin, bis sie zu Ende gehört ist.
   Längen, die der Feed nicht nennt, lernt die App beim Abspielen
+- **Downloads nacheinander**: eine Folge nach der anderen, in der Reihenfolge der Warteschlange, damit bei
+  langsamer Verbindung die nächste Folge zuerst fertig ist. Wartende Downloads zeigen, worauf sie warten:
+  ein WLAN-Symbol bei „nur im WLAN“ (antippen: „Jetzt über Mobilfunk laden“ für diese eine Folge oder
+  abbrechen), sonst einen ruhigen Ring; in der Warteschlange steht es auch als Text („wartet auf Netz“,
+  „lädt 23 %“). Sperrt Android mobile Daten im Hintergrund für die App oder ist der Speicher fast voll,
+  sagt die Warteschlange das. Selbst angestoßene Downloads bittet die App, sofort zu starten. Wird „nur
+  im WLAN“ umgeschaltet, gilt das sofort auch für wartende Downloads
 - **Downloads**: Knopf an jeder Folge. Übersicht aller heruntergeladenen Folgen mit Gesamtlänge und
   Speicherbedarf unter Einstellungen → Podcasts → „Ansehen“
 - **Sleep-Timer** im Player: 5 bis 90 Minuten oder bis zum Ende der Folge, mit sanftem Ausblenden
@@ -121,7 +153,7 @@ Die APKs liegen danach unter `app/build/outputs/apk/debug/app-debug.apk` (News) 
 
 Bei jedem Push auf `main` baut der Workflow `Build` signierte Release-APKs. Für jede App, deren
 Code sich seit ihrem letzten Release geändert hat, legt er ein GitHub-Release an
-(`news-v1.8.<Lauf>` mit `news.apk`, `podfang-v1.0.<Lauf>` mit `podfang.apk`). Der `versionCode`
+(`news-v1.9.<Lauf>` mit `news.apk`, `podfang-v1.1.<Lauf>` mit `podfang.apk`). Der `versionCode`
 ist die Laufnummer des Workflows und steigt damit von selbst. Von dort übernimmt das
 [F-Droid-Repo](https://mohnstollen.github.io/fdroid/) beide Apps.
 
@@ -137,6 +169,11 @@ denselben Werten, wenn `ANDROID_KEYSTORE_FILE` (Pfad) und `ANDROID_KEYSTORE_PASS
 
 `fdroid/news-icon.png` und `fdroid/podfang-icon.png` sind die Launcher-Icons als PNG für F-Droid,
 das die Vektor-Icons der Apps nicht darstellen kann. Bei einem neuen Icon bitte mit erneuern.
+
+**Update-Check in den Apps**: Einmal am Tag (beim Hintergrund-Update) sehen die Apps in der öffentlichen
+Release-Liste auf GitHub nach, ob es eine neuere Version mit ihrem Tag gibt, und melden sie einmal per
+Benachrichtigung; ein Tipp lädt die APK herunter. Wer über F-Droid aktualisiert, kann ihn unter
+Einstellungen → App abschalten; dort stehen auch die installierte Version und „Jetzt prüfen“.
 
 ## Nextcloud-Synchronisation
 
@@ -167,6 +204,14 @@ Die App legt im gewählten Ordner zwei Dateien an:
 Der Gelesen-Status wird nicht synchronisiert. Das Passwort wird verschlüsselt im Android
 Keystore abgelegt.
 
+**Podfang mit gPodder Sync**: Ist auf dem Server die Nextcloud-App
+[gPodder Sync](https://apps.nextcloud.com/apps/gpoddersync) installiert, gleicht Podfang bei jedem
+Sync zusätzlich Abos und Hörstand über deren Schnittstelle ab, dieselbe, die AntennaPod und andere
+Podcast-Apps nutzen. Abos gehen in beide Richtungen; Hörposition und „gehört“ (bis kurz vor dem
+Ende gehört) ebenso, wobei pro Folge die jüngste Änderung gilt. Beim ersten Abgleich bleiben die
+Podcasts auf dem Handy erhalten und werden hochgeladen. Fehlt die App auf dem Server, steht das unter
+Einstellungen → Nextcloud-Synchronisation; der übrige Abgleich läuft weiter. Abschaltbar dort.
+
 ## Code im Kern
 
 Pfade relativ zu `core/src/main/java/io/github/mohnstollen/news/`.
@@ -177,15 +222,16 @@ Pfade relativ zu `core/src/main/java/io/github/mohnstollen/news/`.
 | `data/Database.kt` | Room-Datenbank: Feeds, Artikel, Warteschlange, Hör-Protokoll, Löschmarker, Suchindex |
 | `data/Chapters.kt` | Kapitel aus Feed, Kapiteldatei und ID3 |
 | `data/Recommendations.kt` | Podcast-Suche und Vorschläge über den Katalog von Apple |
-| `playback/` | Wiedergabedienst, Downloads, Sleep-Timer (nur Podfang) |
+| `playback/` | Wiedergabedienst, Android-Auto-Mediathek und Cover, Downloads, Sleep-Timer (nur Podfang) |
 | `data/FeedParser.kt` | RSS 2.0, RSS 1.0 (RDF) und Atom, Datumsformate |
 | `data/Network.kt` | Abruf, Feed-Suche auf Webseiten, Volltext-Extraktion |
 | `data/Opml.kt` | OPML lesen und schreiben |
 | `data/Sync.kt` | WebDAV-Client und Abgleich |
+| `data/GpodderSync.kt` | Abos und Hörstand mit der Nextcloud-App gPodder Sync (nur Podfang) |
 | `data/NextcloudLogin.kt` | Anmeldung: Login Flow v2, Anmelde-QR-Code lesen und dekodieren |
 | `data/Repository.kt` | Aktualisieren, Abonnements, Artikelstatus |
 | `work/RefreshWorker.kt` | Hintergrund-Aktualisierung mit WorkManager |
-| `work/Notifier.kt` | Benachrichtigung über neue Artikel |
+| `work/Notifier.kt` | Benachrichtigung über neue Artikel bzw. Folgen, mit Knöpfen in Podfang |
 | `widget/` | Startbildschirm-Widgets: Artikel mit Auswahl pro Widget (News), Player (Podfang) |
 | `ui/QrScanner.kt` | Kamera-Ansicht für den QR-Code |
 | `ui/` | Oberfläche: Artikelliste, Leseansicht, Feeds, Einstellungen |

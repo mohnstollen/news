@@ -204,6 +204,23 @@ class RepositoryTest {
     }
 
     @Test
+    fun pausedFeedsAreLeftOutOfUpdatesButCanBeFetchedByHand() = runBlocking {
+        val d = device()
+        serve("/feed.xml", rss(Triple("a", "Erste", recent)))
+        val feed = d.repo.addFeed(url("/feed.xml"), null)
+        d.repo.feedDao.setUpdatesPaused(feed.id, true)
+        serve("/feed.xml", rss(Triple("b", "Zweite", Instant.now()), Triple("a", "Erste", recent)))
+        val before = server.requestCount
+        assertEquals("not fetched", 0, d.repo.refreshAll().newArticles)
+        assertEquals(before, server.requestCount)
+        // Asked for by hand, e.g. pulled down in the podcast: fetched all the same.
+        assertEquals(1, d.repo.refresh(feed.id).newArticles)
+        d.repo.feedDao.setUpdatesPaused(feed.id, false)
+        serve("/feed.xml", rss(Triple("c", "Dritte", Instant.now()), Triple("b", "Zweite", Instant.now()), Triple("a", "Erste", recent)))
+        assertEquals("resumed", 1, d.repo.refreshAll().newArticles)
+    }
+
+    @Test
     fun refreshKeepsStateAndCleansUpOnlyWhatLeftTheFeed() = runBlocking {
         val d = device()
         val old = Instant.now().minusSeconds(60L * 24 * 3600)

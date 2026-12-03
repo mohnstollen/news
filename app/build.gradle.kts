@@ -15,7 +15,7 @@ android {
         // CI sets VERSION_CODE (the workflow's run number), so every release counts up
         val ciVersionCode = System.getenv("VERSION_CODE")?.toInt()
         versionCode = ciVersionCode ?: 9
-        versionName = "1.8" + (ciVersionCode?.let { ".$it" } ?: "")
+        versionName = "1.9" + (ciVersionCode?.let { ".$it" } ?: "")
     }
 
     // Release key from the environment (CI secrets, see README). Without it, release builds stay unsigned.

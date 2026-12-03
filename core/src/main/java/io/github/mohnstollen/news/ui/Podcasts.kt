@@ -1,6 +1,19 @@
 package io.github.mohnstollen.news.ui
 
 import android.text.format.DateUtils
+import io.github.mohnstollen.news.data.PodcastOrder
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +32,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -66,14 +82,36 @@ fun PodcastsScreen(
     onManage: () -> Unit,
     onDiscover: () -> Unit,
 ) {
-    val repo = LocalContext.current.container.repository
-    val feeds by remember { repo.feedDao.observeWithUnread() }.collectAsStateWithLifecycle(null)
+    val container = LocalContext.current.container
+    val repo = container.repository
+    val settings = container.settings
+    val prefs by settings.flow.collectAsStateWithLifecycle()
+    val feeds by remember { repo.feedDao.observePodcasts() }.collectAsStateWithLifecycle(null)
+    val sort = PodcastOrder.sortOf(prefs.podcastSort)
+    var sortMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Podcasts") },
                 actions = {
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) { Icon(AppIcons.Sort, contentDescription = "Sortieren") }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            PodcastOrder.Sort.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    leadingIcon = {
+                                        RadioButton(selected = option == sort, onClick = null)
+                                    },
+                                    onClick = {
+                                        sortMenu = false
+                                        settings.update { it.copy(podcastSort = option.name) }
+                                    },
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = onDiscover) { Icon(AppIcons.Explore, contentDescription = "Podcasts entdecken") }
                     IconButton(onClick = onManage) {
                         Icon(Icons.Default.Edit, contentDescription = "Podcasts verwalten, hinzufügen, importieren")
@@ -98,6 +136,9 @@ fun PodcastsScreen(
             }
             return@Scaffold
         }
+        val shown = remember(list, sort, prefs.podcastFilterDays) {
+            PodcastOrder.apply(list, sort, prefs.podcastFilterDays, System.currentTimeMillis())
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
             modifier = Modifier.padding(padding).fillMaxSize(),
@@ -105,10 +146,45 @@ fun PodcastsScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(list.sortedBy { it.feed.title.lowercase() }, key = { it.feed.id }) { entry ->
-                Column(Modifier.clickable(onClickLabel = "Übersicht öffnen") { onOpenPodcast(entry.feed.id) }) {
+            // Which podcasts: all, or those with a new episode lately.
+            item(span = { GridItemSpan(maxLineSpan) }, key = "filter") {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PodcastOrder.FILTER_DAYS.forEach { days ->
+                        FilterChip(
+                            selected = prefs.podcastFilterDays == days,
+                            onClick = { settings.update { it.copy(podcastFilterDays = days) } },
+                            label = { Text(PodcastOrder.filterLabel(days)) },
+                        )
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "none") {
+                    Text(
+                        "Keine Podcasts mit neuen Folgen in dieser Zeit.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                }
+            }
+            items(shown, key = { it.feed.id }) { entry ->
+                val paused = entry.feed.updatesPaused
+                Column(
+                    Modifier.clickable(onClickLabel = "Übersicht öffnen") { onOpenPodcast(entry.feed.id) }
+                        // Paused podcasts are dimmed.
+                        .alpha(if (paused) 0.5f else 1f),
+                ) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         Cover(entry.feed.imageUrl, entry.feed.title, maxWidth)
+                        if (paused) {
+                            Icon(
+                                AppIcons.Pause,
+                                contentDescription = "Updates pausiert",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape).padding(4.dp).size(16.dp),
+                            )
+                        }
                         if (entry.unread > 0) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(4.dp),
@@ -157,6 +233,28 @@ fun PodcastScreen(feedId: Long, onBack: () -> Unit, onOpenArticle: (Long) -> Uni
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
                 },
                 actions = {
+                    // New episodes of this podcast announced, or not.
+                    val notify = f?.notify == true
+                    IconButton(
+                        onClick = {
+                            val podcast = f ?: return@IconButton
+                            scope.launch { repo.feedDao.setNotify(podcast.id, !notify) }
+                            if (!notify && !container.settings.current.notifyNewArticles) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Benachrichtigungen sind in den Einstellungen noch aus",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        },
+                        enabled = f != null,
+                    ) {
+                        Icon(
+                            if (notify) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                            contentDescription = if (notify) "Neue Folgen melden: an" else "Neue Folgen melden: aus",
+                            tint = if (notify) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
+                    }
                     IconButton(onClick = { editOpen = true }, enabled = f != null) {
                         Icon(Icons.Default.Settings, contentDescription = "Einstellungen des Podcasts")
                     }
@@ -181,8 +279,22 @@ fun PodcastScreen(feedId: Long, onBack: () -> Unit, onOpenArticle: (Long) -> Uni
                             Rhythm.describe(list.map { it.pubDate })?.let { "Erscheint $it" },
                             if (list.size == 1) "1 Folge" else "${list.size} Folgen",
                             "lädt neue Folgen".takeIf { f?.autoDownload == true },
+                            f?.playbackSpeed?.let { "immer ${speedLabel(it)}" },
+                            f?.skipIntroSeconds?.takeIf { it > 0 }?.let { "überspringt $it s am Anfang" },
+                            "Updates pausiert".takeIf { f?.updatesPaused == true },
                         )
                         Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                // Not of interest for now, or no longer published: leave it out of the updates.
+                if (f != null) {
+                    OutlinedButton(
+                        onClick = { scope.launch { repo.feedDao.setUpdatesPaused(f.id, !f.updatesPaused) } },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    ) {
+                        Icon(if (f.updatesPaused) Icons.Default.PlayArrow else AppIcons.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (f.updatesPaused) "Updates fortsetzen" else "Updates pausieren")
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
