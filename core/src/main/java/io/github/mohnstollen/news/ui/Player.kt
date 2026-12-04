@@ -197,7 +197,9 @@ private fun PlayerSheet(
 ) {
     // While the thumb is dragged, show where it is instead of where playback is.
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val chapters = rememberChapters(state.articleId)
+    val article = rememberArticle(state.articleId)
+    val chaptersJson = article?.chapters
+    val chapters = remember(chaptersJson) { Chapters.decode(chaptersJson) }
     val currentChapter = Chapters.current(chapters, state.positionMs)
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -209,6 +211,10 @@ private fun PlayerSheet(
             Text(state.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (state.subtitle.isNotBlank()) {
                 Text(state.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // When the episode came out: an old one reads differently from today's news.
+            article?.pubDate?.takeIf { it > 0 }?.let {
+                Text(publishedText(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             chapters.getOrNull(currentChapter)?.let {
                 Text(
@@ -320,12 +326,21 @@ private fun PlayerSheet(
 
 /** Chapters of the episode, from the database; they can arrive while it plays. */
 @Composable
-private fun rememberChapters(articleId: Long?): List<Chapter> {
-    if (articleId == null) return emptyList()
+private fun rememberArticle(articleId: Long?): io.github.mohnstollen.news.data.Article? {
+    if (articleId == null) return null
     val repo = androidx.compose.ui.platform.LocalContext.current.container.repository
     val article by remember(articleId) { repo.articleDao.observe(articleId) }.collectAsStateWithLifecycle(null)
-    val json = article?.chapters
-    return remember(json) { Chapters.decode(json) }
+    return article
+}
+
+/** "Vom 2. Dezember 2026 · vor 2 Tagen"; the year only when it is not this one. */
+internal fun publishedText(pubDate: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val date = java.time.Instant.ofEpochMilli(pubDate).atZone(zone).toLocalDate()
+    val sameYear = date.year == java.time.Instant.ofEpochMilli(now).atZone(zone).year
+    val format = java.time.format.DateTimeFormatter.ofPattern(if (sameYear) "d. MMMM" else "d. MMMM yyyy", Locale.GERMAN)
+    val relative = android.text.format.DateUtils.getRelativeTimeSpanString(pubDate, now, android.text.format.DateUtils.DAY_IN_MILLIS)
+    return "Vom ${date.format(format)} · $relative"
 }
 
 @Composable
