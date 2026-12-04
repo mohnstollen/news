@@ -78,6 +78,26 @@ class SyncTest {
     }
 
     @Test
+    fun markingAllHidesAtOnce() {
+        val hour = 60 * 60_000L
+        // Read an hour ago, kept for a day, but "mark all" was used since: gone.
+        assertFalse(ReadVisibility.isVisible(true, now - hour, 24 * 60, now, clearedAt = now))
+        // Read after "mark all": still there for the chosen time.
+        assertTrue(ReadVisibility.isVisible(true, now, 24 * 60, now, clearedAt = now - hour))
+        // Unread ones and "never" are not touched.
+        assertTrue(ReadVisibility.isVisible(false, 0, 24 * 60, now, clearedAt = now))
+        assertTrue(ReadVisibility.isVisible(true, now - hour, ReadVisibility.NEVER, now, clearedAt = now))
+    }
+
+    @Test
+    fun newFilterLabels() {
+        assertEquals("3 Std.", ReadVisibility.windowLabel(3))
+        assertEquals("1 Tag", ReadVisibility.windowLabel(24))
+        assertEquals("3 Tage", ReadVisibility.windowLabel(72))
+        assertEquals("1 Woche", ReadVisibility.windowLabel(168))
+    }
+
+    @Test
     fun readArticlesLeaveTheListAfterTheChosenTime() {
         val hour = 60 * 60_000L
         fun visible(read: Boolean, readAt: Long, minutes: Int) = ReadVisibility.isVisible(read, readAt, minutes, now)

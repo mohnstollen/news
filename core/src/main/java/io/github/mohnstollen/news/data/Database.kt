@@ -450,6 +450,10 @@ interface FeedDao {
         imageUrl: String? = null,
     )
 
+    /** Podcasts that came in through sync carry their address as title until the feed is loaded. */
+    @Query("UPDATE feeds SET title = :title WHERE id = :id AND (title = url OR title = '')")
+    suspend fun fillPlaceholderTitle(id: Long, title: String)
+
     @Query("UPDATE feeds SET lastFetched = :now, lastError = :error WHERE id = :id")
     suspend fun fetchFailed(id: Long, now: Long, error: String)
 
@@ -832,10 +836,23 @@ object ReadVisibility {
 
     /**
      * [hideAfterMinutes]: [NEVER] keeps read articles in the list, 0 drops them at once, otherwise
-     * they stay for that long after being read.
+     * they stay for that long after being read. What was read by [clearedAt], when "mark all" was
+     * used, is gone at once, unless read articles are kept for good.
      */
-    fun isVisible(read: Boolean, readAt: Long, hideAfterMinutes: Int, now: Long): Boolean =
-        !read || hideAfterMinutes == NEVER || (hideAfterMinutes > 0 && readAt > now - hideAfterMinutes * 60_000L)
+    fun isVisible(read: Boolean, readAt: Long, hideAfterMinutes: Int, now: Long, clearedAt: Long = 0): Boolean =
+        !read || hideAfterMinutes == NEVER ||
+            (hideAfterMinutes > 0 && readAt > now - hideAfterMinutes * 60_000L && readAt > clearedAt)
+
+    /** "Neu (3 Std.)", "Neu (3 Tage)". */
+    fun windowLabel(hours: Int): String = when {
+        hours == 7 * 24 -> "1 Woche"
+        hours == 24 -> "1 Tag"
+        hours % 24 == 0 -> "${hours / 24} Tage"
+        else -> "$hours Std."
+    }
+
+    /** Spans offered for the "Neu" quick filter, in hours. */
+    val WINDOWS = listOf(3, 6, 12, 24, 3 * 24, 7 * 24)
 }
 
 /** Turns what the user typed into an FTS expression: every word must occur, as a word prefix. */
