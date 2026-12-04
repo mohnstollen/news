@@ -36,7 +36,7 @@ class AppContainer(app: Application, val features: AppFeatures) {
     val settings = SettingsStore(app, Prefs(
         ncFolder = features.syncFolder,
         // Podcasts come out daily or weekly, news hourly.
-        recentWindowHours = if (features.podcasts) 3 * 24 else 3,
+        recentWindowHours = if (features.podcastWords) 3 * 24 else 3,
     ))
     val repository = Repository(db, FeedFetcher(http), FullTextExtractor(http), settings)
     val sync = SyncManager(http, settings, repository, GpodderSync(app, repository).takeIf { features.podcasts })
