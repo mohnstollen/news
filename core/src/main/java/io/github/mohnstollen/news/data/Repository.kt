@@ -103,13 +103,18 @@ class Repository(
     private suspend fun refreshFeed(feed: Feed): List<Long>? {
         val now = System.currentTimeMillis()
         return try {
-            when (val result = fetcher.fetch(feed.url, feed.etag, feed.lastModified)) {
+            // A feed still named by its address is loaded in full, so it gets its title.
+            val placeholder = feed.title == feed.url || feed.title.isBlank()
+            val etag = feed.etag.takeUnless { placeholder }
+            val lastModified = feed.lastModified.takeUnless { placeholder }
+            when (val result = fetcher.fetch(feed.url, etag, lastModified)) {
                 FeedFetcher.Result.NotModified -> {
                     feedDao.fetchSucceeded(feed.id, now, feed.etag, feed.lastModified, null)
                     emptyList()
                 }
                 is FeedFetcher.Result.Fetched -> {
                     val newIds = storeItems(feed, result.feed, now)
+                    result.feed.title.trim().takeIf { it.isNotEmpty() }?.let { feedDao.fillPlaceholderTitle(feed.id, it) }
                     feedDao.fetchSucceeded(
                         feed.id, now, result.etag, result.lastModified, result.feed.siteUrl, result.feed.imageUrl,
                     )
@@ -498,7 +503,7 @@ class Repository(
                     added++
                 } else if (f.updatedAt > local.updatedAt) {
                     feedDao.updateSubscription(
-                        local.id, f.title.ifBlank { local.title }, f.url, f.category, f.fetchFullText, f.updatedAt,
+                        local.id, f.title.takeUnless { it.isBlank() || it == f.url } ?: local.title, f.url, f.category, f.fetchFullText, f.updatedAt,
                     )
                 }
             }

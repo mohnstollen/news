@@ -26,6 +26,10 @@ data class Prefs(
     val retentionDays: Int = 90,
     /** Minutes a read article stays in the lists; see [ReadVisibility]. */
     val hideReadAfterMinutes: Int = 24 * 60,
+    /** Read articles marked before this (ms) are gone from the lists at once: "mark all" was used. */
+    val clearedAt: Long = 0,
+    /** Span of the "Neu" quick filter. */
+    val recentWindowHours: Int = 3,
     /** Announce articles found by a background update. */
     val notifyNewArticles: Boolean = false,
     /** How often a placed home screen widget loads the feeds and redraws. */
@@ -97,6 +101,8 @@ class SettingsStore(context: Context, private val defaults: Prefs = Prefs()) {
             newestFirst = sp.getBoolean("newestFirst", d.newestFirst),
             retentionDays = sp.getInt("retentionDays", d.retentionDays),
             hideReadAfterMinutes = sp.getInt("hideReadAfterMinutes", d.hideReadAfterMinutes),
+            clearedAt = sp.getLong("clearedAt", d.clearedAt),
+            recentWindowHours = sp.getInt("recentWindowHours", d.recentWindowHours),
             notifyNewArticles = sp.getBoolean("notifyNewArticles", d.notifyNewArticles),
             widgetIntervalMinutes = sp.getInt("widgetIntervalMinutes", d.widgetIntervalMinutes),
             ncServer = sp.getString("ncServer", d.ncServer)!!,
@@ -138,6 +144,8 @@ class SettingsStore(context: Context, private val defaults: Prefs = Prefs()) {
             .putBoolean("newestFirst", p.newestFirst)
             .putInt("retentionDays", p.retentionDays)
             .putInt("hideReadAfterMinutes", p.hideReadAfterMinutes)
+            .putLong("clearedAt", p.clearedAt)
+            .putInt("recentWindowHours", p.recentWindowHours)
             .putBoolean("notifyNewArticles", p.notifyNewArticles)
             .putInt("widgetIntervalMinutes", p.widgetIntervalMinutes)
             .putString("ncServer", p.ncServer)

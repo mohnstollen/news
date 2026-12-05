@@ -203,8 +203,9 @@ class QuickFilterUiTest : UiTestBase() {
         gone("Technik gelesen")
         compose.onNodeWithText("Technik von gestern").assertIsDisplayed()
 
-        // Only the last three hours.
+        // Only the last three hours: the chip offers the span.
         compose.onNodeWithText("Neu (3 Std.)").performClick()
+        compose.onNodeWithText("3 Std.").performClick()
         gone("Technik von gestern")
         compose.onNodeWithText("Technik frisch").assertIsDisplayed()
 
@@ -216,6 +217,7 @@ class QuickFilterUiTest : UiTestBase() {
 
         // Back to everything.
         compose.onNodeWithText("Neu (3 Std.)").performClick()
+        compose.onNodeWithText("Alle anzeigen").performClick()
         compose.onNodeWithText("Ungelesen").performClick()
         clickable("Technik").performClick()
         compose.onNodeWithText("Alle Ordner").performClick()

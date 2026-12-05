@@ -176,7 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Archiving from the list, for the "undo" of the snackbar: (message, ids, archived). */
     val archived = MutableSharedFlow<Triple<String, List<Long>, Boolean>>(extraBufferCapacity = 4)
 
-    /** Quick filter: only articles published within [RECENT_WINDOW_MS]. */
+    /** Quick filter: only articles published within the span from the settings. */
     private val _recentOnly = MutableStateFlow(false)
     val recentOnly: StateFlow<Boolean> = _recentOnly
 
@@ -207,7 +207,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .debounce { if (it == null) 0L else 250L },
         ) { scope, match -> scope to match }
         .flatMapLatest { (scope, match) ->
-            val filter = prefs.map { ListPrefs(it.unreadOnly, it.newestFirst, it.hideReadAfterMinutes) }
+            val filter = prefs.map {
+                ListPrefs(it.unreadOnly, it.newestFirst, it.hideReadAfterMinutes, it.clearedAt, it.recentWindowHours)
+            }
                 .distinctUntilChanged()
             val feedId = (scope as? ListScope.Single)?.feedId
             if (match != null) {
@@ -231,17 +233,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 keepVisible,
                 _recentOnly,
                 _folder.combine(inboxHides) { f, q -> f to q },
-            ) { all, (unreadOnly, newestFirst, hideReadAfter), keep, recentOnly, (folder, queued) ->
+            ) { all, listPrefs, keep, recentOnly, (folder, queued) ->
+                val (unreadOnly, newestFirst, hideReadAfter, clearedAt, windowHours) = listPrefs
                 val now = System.currentTimeMillis()
                 // The quick filters belong to the article lists; starred and archive show everything.
                 val filterable = scope !is ListScope.Starred && scope !is ListScope.Archive
-                val since = if (recentOnly && filterable) now - RECENT_WINDOW_MS else null
+                val since = if (recentOnly && filterable) now - windowHours * 3_600_000L else null
                 val inFolder = folder.takeIf { scope is ListScope.All }
                 val filtered = all.filter { item ->
                     (!unreadOnly || !filterable || !item.read || item.id in keep) &&
                         // Read articles drop out after the time from the settings. The search still finds them.
                         (!filterable || item.id in keep ||
-                            ReadVisibility.isVisible(item.read, item.readAt, hideReadAfter, now)) &&
+                            ReadVisibility.isVisible(item.read, item.readAt, hideReadAfter, now, clearedAt)) &&
                         (since == null || item.pubDate >= since) &&
                         (inFolder == null || item.category == inFolder) &&
                         // "Neu" is the inbox: what went into the queue is sorted already.
@@ -315,17 +318,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val shown = if (narrowed()) articles.value.orEmpty().filter { !it.read }.map { it.id } else null
         keepVisible.value = emptySet()
         viewModelScope.launch {
+            val now = System.currentTimeMillis()
             if (shown != null) repo.setRead(shown, true)
-            else repo.articleDao.markAllRead(
-                (scope as? ListScope.Single)?.feedId, scope is ListScope.Starred, System.currentTimeMillis(),
-            )
+            else repo.articleDao.markAllRead((scope as? ListScope.Single)?.feedId, scope is ListScope.Starred, now)
+            // What was just marked leaves the list now, not after the time from the settings.
+            val clearedAt = maxOf(now, System.currentTimeMillis())
+            settings.update { it.copy(clearedAt = clearedAt) }
         }
     }
 
-    private data class ListPrefs(val unreadOnly: Boolean, val newestFirst: Boolean, val hideReadAfterMinutes: Int)
+    private data class ListPrefs(
+        val unreadOnly: Boolean,
+        val newestFirst: Boolean,
+        val hideReadAfterMinutes: Int,
+        val clearedAt: Long,
+        val recentWindowHours: Int,
+    )
 
-    companion object {
-        const val RECENT_WINDOW_MS = 3 * 60 * 60 * 1000L
+    /** Turns the "Neu" filter on with this span, or off with null. */
+    fun setRecentWindow(hours: Int?) {
+        if (hours != null) settings.update { it.copy(recentWindowHours = hours) }
+        setRecentOnly(hours != null)
     }
 
     fun refresh() {
@@ -501,7 +514,8 @@ fun ArticleListScreen(
                     unreadOnly = prefs.unreadOnly,
                     onUnreadOnly = vm::setUnreadOnly,
                     recentOnly = recentOnly,
-                    onRecentOnly = vm::setRecentOnly,
+                    recentHours = prefs.recentWindowHours,
+                    onRecentWindow = vm::setRecentWindow,
                     // Folders only make sense across feeds.
                     folders = if (scope == ListScope.All) folders else emptyList(),
                     folder = folder,
@@ -584,7 +598,8 @@ private fun QuickFilters(
     unreadOnly: Boolean,
     onUnreadOnly: (Boolean) -> Unit,
     recentOnly: Boolean,
-    onRecentOnly: (Boolean) -> Unit,
+    recentHours: Int,
+    onRecentWindow: (Int?) -> Unit,
     folders: List<String>,
     folder: String?,
     onFolder: (String?) -> Unit,
@@ -599,12 +614,35 @@ private fun QuickFilters(
             label = { Text(LocalContext.current.features.pick("Ungelesen", "Offen")) },
             leadingIcon = if (unreadOnly) checkIcon else null,
         )
-        FilterChip(
-            selected = recentOnly,
-            onClick = { onRecentOnly(!recentOnly) },
-            label = { Text("Neu (${MainViewModel.RECENT_WINDOW_MS / 3_600_000} Std.)") },
-            leadingIcon = if (recentOnly) checkIcon else null,
-        )
+        // Like the folder chip: a tap opens the choice of the span, or switches the filter off.
+        var recentOpen by remember { mutableStateOf(false) }
+        Box {
+            FilterChip(
+                selected = recentOnly,
+                onClick = { recentOpen = true },
+                label = { Text("Neu (${ReadVisibility.windowLabel(recentHours)})") },
+                leadingIcon = if (recentOnly) checkIcon else null,
+                trailingIcon = {
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Zeitraum wählen", Modifier.size(18.dp))
+                },
+            )
+            DropdownMenu(expanded = recentOpen, onDismissRequest = { recentOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Alle anzeigen") },
+                    leadingIcon = { if (!recentOnly) Icon(Icons.Default.Check, null) else Spacer(Modifier.size(24.dp)) },
+                    onClick = { onRecentWindow(null); recentOpen = false },
+                )
+                ReadVisibility.WINDOWS.forEach { hours ->
+                    DropdownMenuItem(
+                        text = { Text(ReadVisibility.windowLabel(hours)) },
+                        leadingIcon = {
+                            if (recentOnly && hours == recentHours) Icon(Icons.Default.Check, null) else Spacer(Modifier.size(24.dp))
+                        },
+                        onClick = { onRecentWindow(hours); recentOpen = false },
+                    )
+                }
+            }
+        }
         if (folders.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }
             Box {

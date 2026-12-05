@@ -124,6 +124,8 @@ class PlaybackService : MediaLibraryService() {
             .also(::addSession)
 
         main.launch { container.sleepTimer.mode.collect(::onSleepTimer) }
+        // Back where it was: Android may end the service while paused, e.g. to save power.
+        main.launch { restoreLastEpisode() }
         // A car showing the queue or the inbox shows them as they change.
         main.launch {
             repo.queueDao.observeIds().distinctUntilChanged().drop(1).collect { ids ->
@@ -144,6 +146,33 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun seekMain() = container.settings.current.lockScreenSeek
+
+    /** The episode loaded last, kept across a restart of the service; gone after "Beenden". */
+    private val lastEpisode by lazy { getSharedPreferences("playback", MODE_PRIVATE) }
+
+    private fun rememberEpisode(articleId: Long?) {
+        lastEpisode.edit().apply { if (articleId == null) remove(LAST_EPISODE) else putLong(LAST_EPISODE, articleId) }.apply()
+    }
+
+    /** The remembered episode, if it is still there and not heard to the end. */
+    private suspend fun lastUnfinished(): Pair<MediaItem, Long>? {
+        val id = lastEpisode.getLong(LAST_EPISODE, 0).takeIf { it > 0 } ?: return null
+        val article = repo.articleDao.byId(id) ?: return null
+        if (article.playedAt > 0) return null
+        return Episodes.resolve(id.toString(), repo.articleDao, repo.feedDao, endBufferMs())
+    }
+
+    /**
+     * Loads the remembered episode paused at its place, so app, lock screen and headset can go
+     * on with it. Not prepared: nothing is downloaded until "play".
+     */
+    private suspend fun restoreLastEpisode() {
+        val (item, start) = lastUnfinished() ?: return
+        val player = session?.player ?: return
+        // Something else was asked for in the meantime.
+        if (player.mediaItemCount > 0) return
+        player.setMediaItem(item, start)
+    }
 
     /** The podcast whose own speed is in effect; null while the app's speed is. */
     private var speedOwner: Long? = null
@@ -300,6 +329,8 @@ class PlaybackService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = main.future {
+            // The episode heard last, where it was left; else where the queue stands.
+            lastUnfinished()?.let { (item, start) -> return@future MediaSession.MediaItemsWithStartPosition(listOf(item), 0, start) }
             val id = library(controller).forVoice(null) ?: throw IllegalStateException("Nichts zum Abspielen")
             val (item, start) = Episodes.resolve(id.toString(), repo.articleDao, repo.feedDao, endBufferMs())
                 ?: throw IllegalStateException("Folge $id hat keine Audiodatei")
@@ -411,6 +442,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val now = mediaItem?.mediaId?.toLongOrNull()
+            // Without an item ("Beenden") there is nothing to come back to.
+            if (now != null || session?.player?.mediaItemCount == 0) rememberEpisode(now)
             if (now != lastArticleId) {
                 applySpeed(now)
                 lastArticleId?.takeIf { !goingBack }?.let { history.addLast(it) }
@@ -551,6 +584,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        private const val LAST_EPISODE = "lastEpisode"
         const val SEEK_BACK_MS = 10_000L
         const val SEEK_FORWARD_MS = 30_000L
         /** While playing, the position is stored this often, so little is lost if the app is killed. */

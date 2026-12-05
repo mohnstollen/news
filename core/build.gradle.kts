@@ -85,9 +85,9 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
 
     // Podcast playback: player, media session (notification, lock screen, headset) and OkHttp streaming
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-session:1.5.1")
-    implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.8.0")
 
     // Podcast covers: loading and caching images (also offline), without Google services
     // api: the apps' application classes inherit Coil's ImageLoaderFactory through NewsApp.
