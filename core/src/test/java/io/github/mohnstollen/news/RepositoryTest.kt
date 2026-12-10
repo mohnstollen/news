@@ -699,6 +699,83 @@ class RepositoryTest {
     }
 
     @Test
+    fun theQueueTravelsBetweenDevices() = runBlocking {
+        fun podcast(vararg guids: String, title: String = "Podcast") = buildString {
+            append("<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel>")
+            append("<title>$title</title><link>${url("/")}</link>")
+            val format = DateTimeFormatter.RFC_1123_DATE_TIME.withLocale(Locale.ENGLISH)
+            for (guid in guids) {
+                append("<item><guid>$guid</guid><title>Folge $guid</title>")
+                append("<pubDate>${format.format(recent.atOffset(ZoneOffset.UTC))}</pubDate>")
+                append("<enclosure url=\"${url("/$guid.mp3")}\" type=\"audio/mpeg\" length=\"2048\"/></item>")
+            }
+            append("</channel></rss>")
+        }
+        val a = device()
+        val b = device()
+        serve("/podcast.xml", podcast("1", "2", "3"))
+        a.repo.addFeed(url("/podcast.xml"), null)
+        suspend fun Device.id(guid: String) = repo.articleDao.byGuid(repo.feedDao.all().single().id, guid)!!.id
+        suspend fun Device.queue() = repo.queueDao.observe().first().map { it.title }
+
+        a.repo.enqueue(a.id("1"))
+        a.repo.enqueue(a.id("2"), next = true)
+        a.sync.sync()
+
+        // B has not fetched the podcast yet: the queued episodes come with the sync, ready to play.
+        val handed = mutableListOf<Long>()
+        b.repo.onQueued = { handed += it }
+        b.sync.sync()
+        assertEquals(listOf("Folge 2", "Folge 1"), b.queue())
+        assertEquals("newly queued episodes are handed on, e.g. to download them", listOf(b.id("2"), b.id("1")), handed)
+        assertEquals(url("/2.mp3"), b.repo.articleDao.byId(b.id("2"))!!.enclosureUrl)
+        b.repo.refreshAll()
+        assertEquals("the update does not duplicate them", 3, b.repo.articleDao.observeList(null, false).first().size)
+        assertEquals(listOf("Folge 2", "Folge 1"), b.queue())
+
+        // Changes on B reach A; syncing again changes nothing.
+        Thread.sleep(5)
+        b.repo.dequeue(b.id("2"))
+        b.repo.enqueue(b.id("3"))
+        b.sync.sync()
+        a.sync.sync()
+        assertEquals(listOf("Folge 1", "Folge 3"), a.queue())
+        a.sync.sync()
+        b.sync.sync()
+        assertEquals(listOf("Folge 1", "Folge 3"), a.queue())
+        assertEquals(listOf("Folge 1", "Folge 3"), b.queue())
+
+        // Heard to the end on A: it leaves the queue on B, too.
+        Thread.sleep(5)
+        a.repo.setPlayed(a.id("1"), true)
+        a.sync.sync()
+        b.sync.sync()
+        assertEquals(listOf("Folge 3"), b.queue())
+
+        // Emptied on B: empty on A.
+        Thread.sleep(5)
+        b.repo.clearQueue()
+        b.sync.sync()
+        a.sync.sync()
+        assertEquals(emptyList<String>(), a.queue())
+
+        // A device that kept a queue before it learned to sync it loses nothing when it first syncs.
+        Thread.sleep(5)
+        a.repo.enqueue(a.id("2"))
+        a.sync.sync()
+        val c = device()
+        serve("/other.xml", podcast("x", title = "Anderer"))
+        c.repo.addFeed(url("/other.xml"), null)
+        val x = c.repo.articleDao.observeList(null, false).first().single().id
+        c.repo.enqueue(x)
+        c.db.openHelper.writableDatabase.execSQL("DELETE FROM sync_meta")
+        c.sync.sync()
+        assertEquals(listOf("Folge 2", "Folge x"), c.queue())
+        a.sync.sync()
+        assertEquals(listOf("Folge 2", "Folge x"), a.queue())
+    }
+
+    @Test
     fun syncUsesTheNextcloudUserIdForTheWebDavPath() = runBlocking {
         // Logged in with an e-mail address, as after scanning a login QR code; the files live under the user id.
         val credentials = io.github.mohnstollen.news.data.NcLogin.parse(

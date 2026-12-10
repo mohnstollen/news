@@ -78,7 +78,7 @@ fun QueueScreen(onBack: (() -> Unit)?, onOpenArticle: (Long) -> Unit) {
                     }
                 },
                 actions = {
-                    if (items.isNotEmpty()) TextButton(onClick = { scope.launch { repo.queueDao.clear() } }) { Text("Leeren") }
+                    if (items.isNotEmpty()) TextButton(onClick = { scope.launch { repo.clearQueue() } }) { Text("Leeren") }
                 },
             )
         },

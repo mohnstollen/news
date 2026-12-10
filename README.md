@@ -43,7 +43,7 @@ sie nicht brauchen.
 - **Suche** über Titel, Text, Volltext und Notizen
 - **Benachrichtigung** bei Neuem nach einem Hintergrund-Update (abschaltbar, auch pro Feed)
 - **OPML** Import und Export
-- **Nextcloud** (WebDAV): gleicht Feeds, gemerkte Einträge und Notizen zwischen Geräten ab. News
+- **Nextcloud** (WebDAV): gleicht Feeds, gemerkte Einträge, Notizen und die Warteschlange zwischen Geräten ab. News
   nutzt standardmäßig den Ordner „News“, Podfang „Podfang“, damit sich die Abos nicht vermischen
 
 ## Nur News
@@ -199,6 +199,11 @@ Die App legt im gewählten Ordner zwei Dateien an:
 
 - `news-sync.json`: Feeds (inklusive gelöschter, damit sie nicht zurückkommen), gemerkte
   Artikel und Notizen. Bei Konflikten gewinnt pro Feed bzw. Artikel die jüngste Änderung.
+  Dazu die **Warteschlange** mit ihrer Reihenfolge: Hier gilt die zuletzt geänderte als Ganzes.
+  Folgen, die ein Gerät noch nicht geladen hat, kommen mit Titel und Audiodatei mit und lassen
+  sich gleich abspielen bzw. werden wie andere eingereihte Folgen heruntergeladen. Was auf einem
+  Gerät danach zu Ende gehört oder archiviert wurde, bleibt dort draußen. Beim ersten Abgleich nach
+  dem Update gehen keine Folgen verloren: Die Warteschlangen werden zusammengeführt.
 - `feeds.opml`: Kopie der Abonnements für andere Programme. Wird nur geschrieben, nie gelesen.
 
 Der Gelesen-Status wird nicht synchronisiert. Das Passwort wird verschlüsselt im Android
