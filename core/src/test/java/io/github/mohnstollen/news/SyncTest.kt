@@ -3,11 +3,14 @@ package io.github.mohnstollen.news
 import io.github.mohnstollen.news.data.DavUrls
 import io.github.mohnstollen.news.data.ReadVisibility
 import io.github.mohnstollen.news.data.SyncArticle
+import io.github.mohnstollen.news.data.SyncEpisode
 import io.github.mohnstollen.news.data.SyncFeed
 import io.github.mohnstollen.news.data.SyncMerge
+import io.github.mohnstollen.news.data.SyncQueue
 import io.github.mohnstollen.news.data.SyncState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,6 +78,41 @@ class SyncTest {
         assertFalse("article of a deleted feed is dropped", "3" in merged)
         assertFalse("stale inactive entry is pruned", "4" in merged)
         assertTrue("old but still starred is kept", "5" in merged)
+    }
+
+    private fun queue(at: Long, vararg guids: String) = SyncQueue(at, guids.map { SyncEpisode("f", it) })
+
+    private fun SyncQueue?.guids() = this!!.episodes.map { it.guid }
+
+    @Test
+    fun theQueueChangedLastWinsAsAWhole() {
+        assertEquals(listOf("3", "1"), SyncMerge.mergeQueue(queue(10, "1", "2"), queue(20, "3", "1"), now).guids())
+        assertEquals(listOf("1", "2"), SyncMerge.mergeQueue(queue(20, "1", "2"), queue(10, "3"), now).guids())
+        assertEquals("on a tie the local one", listOf("1"), SyncMerge.mergeQueue(queue(10, "1"), queue(10, "2"), now).guids())
+        assertEquals("emptied later stays empty", emptyList<String>(), SyncMerge.mergeQueue(queue(30), queue(20, "1"), now).guids())
+        assertEquals("a file without a queue", listOf("1"), SyncMerge.mergeQueue(queue(10, "1"), null, now).guids())
+        assertNull(SyncMerge.mergeQueue(null, null, now))
+    }
+
+    @Test
+    fun aQueueNeverChangedSinceSyncingCameIsJoinedNotReplaced() {
+        // A device that has just learned to sync the queue: its episodes are added after the others.
+        val joined = SyncMerge.mergeQueue(queue(0, "a", "1"), queue(20, "1", "2"), now)!!
+        assertEquals(listOf("1", "2", "a"), joined.guids())
+        assertEquals("a change of its own", now, joined.updatedAt)
+        // Nothing to add: the other queue is taken over unchanged.
+        assertEquals(queue(20, "1", "2"), SyncMerge.mergeQueue(queue(0, "2"), queue(20, "1", "2"), now))
+        assertEquals(queue(20, "1"), SyncMerge.mergeQueue(queue(0), queue(20, "1"), now))
+    }
+
+    @Test
+    fun queuedEpisodesOfDeletedFeedsAreDropped() {
+        val feeds = listOf(SyncFeed("f", "F", updatedAt = 1), SyncFeed("gone", updatedAt = 2, deleted = true))
+        val local = SyncState(
+            feeds = feeds,
+            queue = SyncQueue(5, listOf(SyncEpisode("gone", "x"), SyncEpisode("f", "1"))),
+        )
+        assertEquals(listOf("1"), SyncMerge.merge(local, SyncState(feeds = feeds), now).queue.guids())
     }
 
     @Test

@@ -23,7 +23,33 @@ data class SyncState(
     val version: Int = 1,
     val feeds: List<SyncFeed> = emptyList(),
     val articles: List<SyncArticle> = emptyList(),
+    /** The queue of episodes; null in files from versions that did not sync it. */
+    val queue: SyncQueue? = null,
 )
+
+/** The queue as a whole: the one changed last wins. */
+@Serializable
+data class SyncQueue(
+    /** When it last changed; 0 if never since queue syncing came (then it is merged, not replaced). */
+    val updatedAt: Long = 0,
+    val episodes: List<SyncEpisode> = emptyList(),
+)
+
+/** One queued episode, with enough to store it on a device that has not fetched it yet. */
+@Serializable
+data class SyncEpisode(
+    val feedUrl: String,
+    val guid: String,
+    val title: String = "",
+    val link: String? = null,
+    val pubDate: Long = 0,
+    val enclosureUrl: String? = null,
+    val enclosureType: String? = null,
+    val durationSeconds: Long? = null,
+    val imageUrl: String? = null,
+) {
+    val key: Pair<String, String> get() = feedUrl to guid
+}
 
 @Serializable
 data class SyncFeed(
@@ -65,7 +91,29 @@ object SyncMerge {
             .filter { it.feedUrl in liveUrls }
             // Un-starred entries are kept for a while so the removal reaches the other devices.
             .filter { it.starred || !it.note.isNullOrBlank() || now - it.updatedAt < INACTIVE_KEEP_MS }
-        return SyncState(feeds = feeds.sortedBy { it.url }, articles = articles.sortedBy { it.updatedAt })
+        return SyncState(
+            feeds = feeds.sortedBy { it.url },
+            articles = articles.sortedBy { it.updatedAt },
+            queue = mergeQueue(local.queue, remote.queue, now)?.let { q ->
+                q.copy(episodes = q.episodes.filter { it.feedUrl in liveUrls })
+            },
+        )
+    }
+
+    /**
+     * The queue changed last wins; on a tie the local one. A side that never changed its queue
+     * since queue syncing came (0) loses nothing: both are joined, the other side's order first.
+     */
+    fun mergeQueue(local: SyncQueue?, remote: SyncQueue?, now: Long): SyncQueue? {
+        if (local == null || remote == null) return local ?: remote
+        if (local.updatedAt != 0L && remote.updatedAt != 0L) {
+            return if (remote.updatedAt > local.updatedAt) remote else local
+        }
+        val (first, second) = if (remote.updatedAt > local.updatedAt) remote to local else local to remote
+        val keys = first.episodes.map { it.key }.toSet()
+        val extra = second.episodes.filter { it.key !in keys }
+        // Something added: a change of its own, so the other devices take it over.
+        return if (extra.isEmpty()) first else SyncQueue(now, first.episodes + extra)
     }
 }
 
@@ -196,8 +244,9 @@ class SyncManager(
                     }
                 } ?: SyncState()
 
-                val merged = SyncMerge.merge(repository.exportSyncState(), remote, System.currentTimeMillis())
-                val added = repository.applySyncState(merged)
+                val local = repository.exportSyncState()
+                val merged = SyncMerge.merge(local, remote, System.currentTimeMillis())
+                val added = repository.applySyncState(merged, queueExportedAt = local.queue?.updatedAt)
                 dav.put(stateUrl, json.encodeToString(SyncState.serializer(), merged), "application/json")
                 // A plain OPML copy, so the subscriptions are usable with other apps too.
                 dav.put(DavUrls.child(folder, OPML_FILE), repository.exportOpml(), "text/x-opml")

@@ -38,6 +38,7 @@ class Repository(
     val queueDao = db.queueDao()
     val listenDao = db.listenDao()
     val playActionDao = db.playActionDao()
+    private val syncMetaDao = db.syncMetaDao()
 
     /** Outlives screens, so a refresh keeps running when the user navigates away. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -282,8 +283,8 @@ class Repository(
         deleteFeedRows(id)
     }
 
-    private suspend fun deleteFeedRows(id: Long) = db.withTransaction {
-        val feed = feedDao.byId(id) ?: return@withTransaction
+    private suspend fun deleteFeedRows(id: Long) = changingQueue {
+        val feed = feedDao.byId(id) ?: return@changingQueue
         feedDao.delete(id)
         feedDao.putTombstone(DeletedFeed(feed.url, System.currentTimeMillis()))
     }
@@ -334,7 +335,7 @@ class Repository(
     /** Played to the end counts as read; marking as not played leaves the read state alone. */
     suspend fun setPlayed(id: Long, played: Boolean) {
         val now = System.currentTimeMillis()
-        db.withTransaction {
+        changingQueue {
             applyPlayed(id, played, now)
             // For other apps, "heard" is having reached the end; "not heard" is the start.
             val endMs = articleDao.byId(id)?.durationSeconds?.times(1000)
@@ -355,10 +356,10 @@ class Repository(
      * Where an episode was heard on another device (from gPodder Sync), unless it changed here
      * later. Not noted for sending back. Returns whether it was taken over.
      */
-    suspend fun applyRemotePlay(id: Long, positionMs: Long, played: Boolean, at: Long): Boolean = db.withTransaction {
-        val article = articleDao.byId(id) ?: return@withTransaction false
+    suspend fun applyRemotePlay(id: Long, positionMs: Long, played: Boolean, at: Long): Boolean = changingQueue {
+        val article = articleDao.byId(id) ?: return@changingQueue false
         val local = playActionDao.byArticle(id)
-        if (local != null && local.at >= at) return@withTransaction false
+        if (local != null && local.at >= at) return@changingQueue false
         if (played) {
             if (article.playedAt == 0L) applyPlayed(id, true, at)
             articleDao.setPlayPosition(id, 0)
@@ -372,7 +373,7 @@ class Repository(
     /** Archived articles leave the lists and count as read; the search and the archive still show them. */
     suspend fun setArchived(ids: List<Long>, archived: Boolean) {
         val now = System.currentTimeMillis()
-        db.withTransaction {
+        changingQueue {
             ids.chunked(MAX_SQL_VARIABLES).forEach {
                 articleDao.setArchived(it, if (archived) now else 0)
                 if (archived) {
@@ -388,7 +389,7 @@ class Repository(
     /** Puts an episode into the queue: next in line, or at the end. Moves it if already queued. */
     /** [handOn]: tell [onQueued] about a newly queued episode (which downloads it, if set). */
     suspend fun enqueue(articleId: Long, next: Boolean = false, handOn: Boolean = true) {
-        val added = db.withTransaction {
+        val added = changingQueue {
             val wasQueued = articleId in queueDao.ids()
             val position = if (next) (queueDao.minPosition() ?: 1) - 1 else (queueDao.maxPosition() ?: -1) + 1
             queueDao.put(QueueEntry(articleId, position))
@@ -407,20 +408,22 @@ class Repository(
     /** Gets each episode newly put into the queue; set by the app, e.g. to download it. */
     var onQueued: (suspend (Long) -> Unit)? = null
 
-    suspend fun dequeue(articleId: Long) = queueDao.remove(articleId)
+    suspend fun dequeue(articleId: Long) = changingQueue { queueDao.remove(articleId) }
+
+    suspend fun clearQueue() = changingQueue { queueDao.clear() }
 
     /** Restores a queue order, e.g. to undo taking an episode out. Episodes not in [ids] are dropped. */
-    suspend fun setQueueOrder(ids: List<Long>) = db.withTransaction {
+    suspend fun setQueueOrder(ids: List<Long>) = changingQueue {
         queueDao.clear()
         ids.forEachIndexed { i, id -> if (articleDao.byId(id) != null) queueDao.put(QueueEntry(id, i.toLong())) }
     }
 
     /** Swaps the episode with its neighbour above ([up]) or below. */
-    suspend fun moveInQueue(articleId: Long, up: Boolean) = db.withTransaction {
+    suspend fun moveInQueue(articleId: Long, up: Boolean) = changingQueue {
         val ids = queueDao.ids().toMutableList()
         val index = ids.indexOf(articleId)
         val target = if (up) index - 1 else index + 1
-        if (index < 0 || target !in ids.indices) return@withTransaction
+        if (index < 0 || target !in ids.indices) return@changingQueue
         java.util.Collections.swap(ids, index, target)
         // Renumbered, so the positions are simply 0, 1, 2, ...
         ids.forEachIndexed { i, id -> queueDao.setPosition(id, i.toLong()) }
@@ -431,6 +434,14 @@ class Repository(
      * keeps the playing episode until it is played to the end.
      */
     suspend fun nextInQueue(currentId: Long?): Long? = queueDao.ids().firstOrNull { it != currentId }
+
+    /** Runs [block] in a transaction and notes the time if it changed the queue, for the sync. */
+    private suspend fun <T> changingQueue(block: suspend () -> T): T = db.withTransaction {
+        val before = queueDao.ids()
+        val result = block()
+        if (queueDao.ids() != before) syncMetaDao.put(SyncMeta(SyncMetaDao.QUEUE_CHANGED, System.currentTimeMillis()))
+        result
+    }
 
     // ---- Statistics -------------------------------------------------------------------------
 
@@ -463,7 +474,18 @@ class Repository(
         val articles = articleDao.syncRows().map {
             SyncArticle(it.feedUrl, it.guid, it.title, it.link, it.pubDate, it.starred, it.note, it.stateUpdatedAt)
         }
-        return SyncState(feeds = feeds + tombstones, articles = articles)
+        val queue = db.withTransaction {
+            SyncQueue(
+                updatedAt = syncMetaDao.get(SyncMetaDao.QUEUE_CHANGED) ?: 0,
+                episodes = queueDao.syncRows().map {
+                    SyncEpisode(
+                        it.feedUrl, it.guid, it.title, it.link, it.pubDate, it.enclosureUrl, it.enclosureType,
+                        it.durationSeconds, it.imageUrl,
+                    )
+                },
+            )
+        }
+        return SyncState(feeds = feeds + tombstones, articles = articles, queue = queue)
     }
 
     /**
@@ -478,8 +500,68 @@ class Repository(
         true
     }
 
-    /** Brings the local data in line with a merged state. Returns the number of feeds added. */
-    suspend fun applySyncState(state: SyncState): Int = db.withTransaction {
+    /**
+     * Brings the local data in line with a merged state. Returns the number of feeds added.
+     * The queue is taken over only if it did not change here since [queueExportedAt], when the
+     * state was read; otherwise the next sync sends the newer one.
+     */
+    suspend fun applySyncState(state: SyncState, queueExportedAt: Long? = null): Int {
+        val (added, queued) = db.withTransaction {
+            val added = applyFeedsAndArticles(state)
+            val queued = state.queue?.let { applySyncedQueue(it, queueExportedAt) }.orEmpty()
+            added to queued
+        }
+        queued.forEach { onQueued?.invoke(it) }
+        return added
+    }
+
+    /**
+     * Takes over the synced queue; episodes this device does not have yet are stored with what the
+     * sync knows. Leaves out what was heard or archived here after the queue changed. Returns the
+     * newly queued episodes.
+     */
+    private suspend fun applySyncedQueue(queue: SyncQueue, exportedAt: Long?): List<Long> {
+        val current = syncMetaDao.get(SyncMetaDao.QUEUE_CHANGED) ?: 0
+        if (exportedAt != null && current != exportedAt) return emptyList()
+        val now = System.currentTimeMillis()
+        val feedIds = feedDao.all().associate { it.url to it.id }
+        val ids = queue.episodes.mapNotNull { e ->
+            val feedId = feedIds[e.feedUrl] ?: return@mapNotNull null
+            val local = articleDao.byGuid(feedId, e.guid)
+            if (local == null) {
+                articleDao.insertAll(
+                    listOf(
+                        Article(
+                            feedId = feedId,
+                            guid = e.guid,
+                            title = e.title,
+                            link = e.link,
+                            pubDate = e.pubDate,
+                            fetchedAt = now,
+                            read = true,
+                            enclosureUrl = e.enclosureUrl,
+                            enclosureType = e.enclosureType,
+                            durationSeconds = e.durationSeconds,
+                            imageUrl = e.imageUrl,
+                        ),
+                    ),
+                ).single().takeIf { it != -1L }
+            } else {
+                val doneHere = (local.playedAt > 0 && local.playedAt >= queue.updatedAt) ||
+                    (local.archivedAt > 0 && local.archivedAt >= queue.updatedAt)
+                local.id.takeUnless { doneHere }
+            }
+        }.distinct()
+        val before = queueDao.ids()
+        if (ids != before) {
+            queueDao.clear()
+            ids.forEachIndexed { i, id -> queueDao.put(QueueEntry(id, i.toLong())) }
+        }
+        syncMetaDao.put(SyncMeta(SyncMetaDao.QUEUE_CHANGED, queue.updatedAt))
+        return ids - before.toSet()
+    }
+
+    private suspend fun applyFeedsAndArticles(state: SyncState): Int {
         var added = 0
         val now = System.currentTimeMillis()
         for (f in state.feeds) {
@@ -535,7 +617,7 @@ class Repository(
                 articleDao.applySyncedState(local.id, a.starred, a.note, a.updatedAt)
             }
         }
-        added
+        return added
     }
 
     private suspend inline fun runCatchingCancellable(block: () -> Unit) {

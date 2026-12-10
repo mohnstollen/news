@@ -146,6 +146,27 @@ data class PlayAction(
     val at: Long,
 )
 
+/** Small values about syncing, e.g. when the queue last changed here ([QUEUE_CHANGED]). */
+@Entity(tableName = "sync_meta")
+data class SyncMeta(
+    @PrimaryKey val name: String,
+    val value: Long,
+)
+
+@Dao
+interface SyncMetaDao {
+    @Query("SELECT value FROM sync_meta WHERE name = :name")
+    suspend fun get(name: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(meta: SyncMeta)
+
+    companion object {
+        /** When the queue last changed on this device (or was taken over from the sync), ms since 1970. */
+        const val QUEUE_CHANGED = "queueChangedAt"
+    }
+}
+
 /** A [PlayAction] with what gPodder Sync needs to know the episode. */
 data class PlayActionRow(
     val articleId: Long,
@@ -268,7 +289,27 @@ interface QueueDao {
 
     @Query("UPDATE queue SET position = :position WHERE articleId = :articleId")
     suspend fun setPosition(articleId: Long, position: Long)
+
+    /** The queue in its order, with what another device needs to find or store each episode. */
+    @Query(
+        "SELECT f.url AS feedUrl, a.guid, a.title, a.link, a.pubDate, a.enclosureUrl, a.enclosureType, " +
+            "a.durationSeconds, a.imageUrl FROM queue q JOIN articles a ON a.id = q.articleId " +
+            "JOIN feeds f ON f.id = a.feedId ORDER BY q.position",
+    )
+    suspend fun syncRows(): List<QueueSyncRow>
 }
+
+data class QueueSyncRow(
+    val feedUrl: String,
+    val guid: String,
+    val title: String,
+    val link: String?,
+    val pubDate: Long,
+    val enclosureUrl: String?,
+    val enclosureType: String?,
+    val durationSeconds: Long?,
+    val imageUrl: String?,
+)
 
 @Dao
 interface ListenDao {
@@ -698,12 +739,12 @@ interface ArticleDao {
 
     /**
      * Removes old, read entries that the feed no longer lists (so they cannot come back as unread).
-     * Downloaded episodes stay until their file is deleted.
+     * Downloaded and queued episodes stay.
      */
     @Query(
         "DELETE FROM articles WHERE feedId = :feedId AND read = 1 AND starred = 0 " +
             "AND (note IS NULL OR note = '') AND downloadPath IS NULL " +
-            "AND pubDate < :cutoff AND guid NOT IN (:keepGuids)",
+            "AND pubDate < :cutoff AND guid NOT IN (:keepGuids) AND id NOT IN (SELECT articleId FROM queue)",
     )
     suspend fun deleteOld(feedId: Long, cutoff: Long, keepGuids: List<String>): Int
 
@@ -717,9 +758,9 @@ interface ArticleDao {
 @Database(
     entities = [
         Feed::class, Article::class, DeletedFeed::class, ArticleFts::class, QueueEntry::class, ListenEntry::class,
-        PlayAction::class,
+        PlayAction::class, SyncMeta::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -728,6 +769,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun queueDao(): QueueDao
     abstract fun listenDao(): ListenDao
     abstract fun playActionDao(): PlayActionDao
+    abstract fun syncMetaDao(): SyncMetaDao
 
     companion object {
         /** Adds the per-feed notification switch and the search index. */
@@ -823,9 +865,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Small values about syncing: when the queue last changed. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_meta` (`name` TEXT NOT NULL, `value` INTEGER NOT NULL, PRIMARY KEY(`name`))",
+                )
+            }
+        }
+
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-            MIGRATION_8_9, MIGRATION_9_10,
+            MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
         )
     }
 }
