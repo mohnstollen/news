@@ -3,6 +3,7 @@ package io.github.mohnstollen.news.data
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.DatabaseView
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -164,6 +165,12 @@ interface SyncMetaDao {
     companion object {
         /** When the queue last changed on this device (or was taken over from the sync), ms since 1970. */
         const val QUEUE_CHANGED = "queueChangedAt"
+
+        /** This device's random id, which names its statistics file. */
+        const val DEVICE_ID = "deviceId"
+
+        /** Hash of the statistics file last uploaded, so an unchanged one is not sent again. */
+        const val STATS_UPLOADED = "statsUploadedHash"
     }
 }
 
@@ -239,6 +246,40 @@ data class ListenEntry(
     val contentMs: Long,
     /** How often the episode was played to the end on that day. */
     val finished: Int = 0,
+    /** The episode's guid, so other devices can tell the same episode; null for old entries of deleted episodes. */
+    val guid: String? = null,
+)
+
+/** Listening time of another device of the same account, from its statistics file on the Nextcloud. */
+@Entity(tableName = "remote_listen_log", primaryKeys = ["device", "day", "episode"])
+data class RemoteListenEntry(
+    val device: String,
+    val day: Long,
+    /** Tells the episode within its feed: its guid, or a key of that device's own for unknown ones. */
+    val episode: String,
+    val feedUrl: String,
+    val feedTitle: String,
+    val listenedMs: Long,
+    val contentMs: Long,
+    val finished: Int,
+)
+
+/** The listening of this device and of the others, added up by the statistics. */
+@DatabaseView(
+    viewName = "listening",
+    value = "SELECT day, feedUrl, feedTitle, listenedMs, contentMs, finished, " +
+        "feedUrl || ' ' || COALESCE(guid, 'id:' || articleId) AS episode FROM listen_log " +
+        "UNION ALL SELECT day, feedUrl, feedTitle, listenedMs, contentMs, finished, " +
+        "feedUrl || ' ' || episode AS episode FROM remote_listen_log",
+)
+data class Listening(
+    val day: Long,
+    val feedUrl: String,
+    val feedTitle: String,
+    val listenedMs: Long,
+    val contentMs: Long,
+    val finished: Int,
+    val episode: String,
 )
 
 data class ListenTotals(
@@ -322,26 +363,43 @@ interface ListenDao {
     @Insert
     suspend fun insert(entry: ListenEntry)
 
+    /** All devices of the account, added up ([Listening]). */
     @Query(
         "SELECT COALESCE(SUM(listenedMs), 0) AS listenedMs, COALESCE(SUM(contentMs), 0) AS contentMs, " +
-            "COALESCE(SUM(finished), 0) AS finished, COUNT(DISTINCT articleId) AS episodes " +
-            "FROM listen_log WHERE day >= :fromDay",
+            "COALESCE(SUM(finished), 0) AS finished, COUNT(DISTINCT episode) AS episodes " +
+            "FROM listening WHERE day >= :fromDay",
     )
     fun observeTotals(fromDay: Long): Flow<ListenTotals>
 
-    /** Feeds by listening time; the title is the one last seen. */
+    /** Feeds by listening time on all devices; the title is the one last seen. */
     @Query(
-        "SELECT feedUrl, (SELECT l2.feedTitle FROM listen_log l2 WHERE l2.feedUrl = l.feedUrl ORDER BY l2.day DESC LIMIT 1) " +
-            "AS feedTitle, SUM(listenedMs) AS listenedMs, COUNT(DISTINCT articleId) AS episodes " +
-            "FROM listen_log l WHERE day >= :fromDay GROUP BY feedUrl ORDER BY listenedMs DESC LIMIT :limit",
+        "SELECT feedUrl, (SELECT l2.feedTitle FROM listening l2 WHERE l2.feedUrl = l.feedUrl ORDER BY l2.day DESC LIMIT 1) " +
+            "AS feedTitle, SUM(listenedMs) AS listenedMs, COUNT(DISTINCT episode) AS episodes " +
+            "FROM listening l WHERE day >= :fromDay GROUP BY feedUrl ORDER BY listenedMs DESC LIMIT :limit",
     )
     fun observeTopFeeds(fromDay: Long, limit: Int): Flow<List<FeedListening>>
 
-    @Query("SELECT day, SUM(listenedMs) AS listenedMs FROM listen_log WHERE day >= :fromDay GROUP BY day ORDER BY day")
+    @Query("SELECT day, SUM(listenedMs) AS listenedMs FROM listening WHERE day >= :fromDay GROUP BY day ORDER BY day")
     fun observeDays(fromDay: Long): Flow<List<DayListening>>
 
-    @Query("SELECT DISTINCT feedUrl FROM listen_log")
+    @Query("SELECT DISTINCT feedUrl FROM listening")
     suspend fun feedUrls(): List<String>
+
+    /** This device's own listening, for its statistics file. */
+    @Query("SELECT * FROM listen_log ORDER BY day, articleId")
+    suspend fun own(): List<ListenEntry>
+
+    @Query("DELETE FROM remote_listen_log WHERE device = :device")
+    suspend fun clearDevice(device: String)
+
+    @Query("DELETE FROM remote_listen_log WHERE device NOT IN (:keep)")
+    suspend fun keepOnlyDevices(keep: List<String>)
+
+    @Query("DELETE FROM remote_listen_log")
+    suspend fun clearRemote()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRemote(entries: List<RemoteListenEntry>)
 }
 
 /** Remembers unsubscribed feeds so a sync does not bring them back. */
@@ -758,9 +816,10 @@ interface ArticleDao {
 @Database(
     entities = [
         Feed::class, Article::class, DeletedFeed::class, ArticleFts::class, QueueEntry::class, ListenEntry::class,
-        PlayAction::class, SyncMeta::class,
+        PlayAction::class, SyncMeta::class, RemoteListenEntry::class,
     ],
-    version = 11,
+    views = [Listening::class],
+    version = 12,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -874,10 +933,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Statistics of all devices: the episode's guid in the log, the other devices' listening, and both together. */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE listen_log ADD COLUMN guid TEXT")
+                db.execSQL("UPDATE listen_log SET guid = (SELECT a.guid FROM articles a WHERE a.id = listen_log.articleId)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_listen_log` (`device` TEXT NOT NULL, `day` INTEGER NOT NULL, " +
+                        "`episode` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `feedTitle` TEXT NOT NULL, " +
+                        "`listenedMs` INTEGER NOT NULL, `contentMs` INTEGER NOT NULL, `finished` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`device`, `day`, `episode`))",
+                )
+                db.execSQL(LISTENING_VIEW)
+            }
+        }
+
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-            MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+            MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
         )
+
+        private const val LISTENING_VIEW = "CREATE VIEW `listening` AS SELECT day, feedUrl, feedTitle, listenedMs, contentMs, finished, " +
+            "feedUrl || ' ' || COALESCE(guid, 'id:' || articleId) AS episode FROM listen_log " +
+            "UNION ALL SELECT day, feedUrl, feedTitle, listenedMs, contentMs, finished, " +
+            "feedUrl || ' ' || episode AS episode FROM remote_listen_log"
     }
 }
 

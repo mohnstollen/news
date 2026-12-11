@@ -76,6 +76,27 @@ data class SyncArticle(
     val updatedAt: Long = 0,
 )
 
+/** One device's listening, in its own file; the statistics add up the files of all devices. */
+@Serializable
+data class SyncStats(
+    val version: Int = 1,
+    val device: String = "",
+    val entries: List<SyncListening> = emptyList(),
+)
+
+@Serializable
+data class SyncListening(
+    /** Local date of that device as days since 1970-01-01. */
+    val day: Long,
+    val feedUrl: String,
+    val feedTitle: String = "",
+    /** The episode's guid; for episodes unknown elsewhere a key of the device's own. */
+    val episode: String,
+    val listenedMs: Long = 0,
+    val contentMs: Long = 0,
+    val finished: Int = 0,
+)
+
 object SyncMerge {
     private const val INACTIVE_KEEP_MS = 180L * 24 * 60 * 60 * 1000
 
@@ -120,6 +141,11 @@ object SyncMerge {
 class SyncException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 class WebDavClient(private val client: OkHttpClient, user: String, password: String) {
+    private companion object {
+        const val PROPFIND_BODY = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>"
+        val HREF = Regex("<(?:[A-Za-z0-9_-]+:)?href>([^<]*)</(?:[A-Za-z0-9_-]+:)?href>")
+    }
+
     private val auth = Credentials.basic(user, password, Charsets.UTF_8)
 
     private fun request(url: HttpUrl) = Request.Builder().url(url)
@@ -173,6 +199,26 @@ class WebDavClient(private val client: OkHttpClient, user: String, password: Str
                 null
             }
         }
+    }
+
+    /** Names of the files and folders in the collection; empty if it does not exist. */
+    fun list(url: HttpUrl): List<String> {
+        val body = PROPFIND_BODY.toRequestBody("application/xml; charset=utf-8".toMediaType())
+        val request = request(url).header("Depth", "1").method("PROPFIND", body).build()
+        val xml = client.newCall(request).execute().use { response ->
+            when {
+                response.code == 404 -> return emptyList()
+                response.isSuccessful -> response.body?.string().orEmpty()
+                else -> fail(response.code)
+            }
+        }
+        val own = url.encodedPath.trimEnd('/')
+        return HREF.findAll(xml).mapNotNull { match ->
+            val href = match.groupValues[1].trim().replace("&amp;", "&")
+            val path = (href.toHttpUrlOrNull()?.encodedPath ?: href).trimEnd('/')
+            if (path == own || path.isEmpty()) null
+            else java.net.URLDecoder.decode(path.substringAfterLast('/').replace("+", "%2B"), "UTF-8")
+        }.toList()
     }
 
     /** Creates the collection; an existing one is not an error. */
@@ -250,6 +296,7 @@ class SyncManager(
                 dav.put(stateUrl, json.encodeToString(SyncState.serializer(), merged), "application/json")
                 // A plain OPML copy, so the subscriptions are usable with other apps too.
                 dav.put(DavUrls.child(folder, OPML_FILE), repository.exportOpml(), "text/x-opml")
+                statsRound(dav, DavUrls.child(folder, STATS_DIR))
                 val fromGpodder = gpodderRound(prefs, login)
 
                 settings.update { it.copy(lastSync = System.currentTimeMillis(), lastSyncError = null) }
@@ -288,6 +335,37 @@ class SyncManager(
         }
     }
 
+    /**
+     * The statistics: each device writes its own listening to a file of its own in [dir] (so
+     * nothing can clash) and reads those of the others, which the statistics add up.
+     */
+    private suspend fun statsRound(dav: WebDavClient, dir: HttpUrl) {
+        dav.mkcol(dir)
+        val device = repository.deviceId()
+        val ownName = "$device.json"
+        val names = dav.list(dir).filter { it.endsWith(".json") }
+        val own = json.encodeToString(SyncStats.serializer(), repository.exportStats(device))
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(own.toByteArray())
+            .take(8).fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xff) }
+        if (ownName !in names || repository.statsChanged(hash)) {
+            dav.put(DavUrls.child(dir, ownName), own, "application/json")
+            repository.markStatsUploaded(hash)
+        }
+        val others = mutableListOf<SyncStats>()
+        val unreadable = mutableListOf<String>()
+        for (name in names - ownName) {
+            val id = name.removeSuffix(".json")
+            val stats = try {
+                dav.get(DavUrls.child(dir, name))?.let { json.decodeFromString<SyncStats>(it) }
+            } catch (e: IllegalArgumentException) {
+                // Also a SerializationException: a damaged file. What was known of the device stays.
+                null
+            }
+            if (stats == null) unreadable += id else others += stats.copy(device = id)
+        }
+        repository.applyRemoteStats(others, unreadable)
+    }
+
     /** The user id for the WebDAV path; looked up once per login and server, then remembered. */
     private fun davUser(dav: WebDavClient, prefs: Prefs, login: String): String {
         val key = "$login@${prefs.ncServer.trim()}"
@@ -305,5 +383,7 @@ class SyncManager(
     private companion object {
         const val STATE_FILE = "news-sync.json"
         const val OPML_FILE = "feeds.opml"
+        /** One statistics file per device. */
+        const val STATS_DIR = "Statistik"
     }
 }
