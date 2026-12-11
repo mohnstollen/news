@@ -132,6 +132,16 @@ class RepositoryTest {
                         MockResponse().setResponseCode(201)
                     }
                     "GET" -> dav[path]?.let { MockResponse().setBody(it) } ?: MockResponse().setResponseCode(404)
+                    "PROPFIND" -> {
+                        val folder = path.trimEnd('/')
+                        if (folder !in davFolders) return MockResponse().setResponseCode(404)
+                        val children = (dav.keys + davFolders).filter { it.startsWith("$folder/") && '/' !in it.removePrefix("$folder/") }
+                        val responses = (listOf("$folder/") + children).joinToString("") {
+                            "<d:response><d:href>${it.replace(" ", "%20")}</d:href></d:response>"
+                        }
+                        MockResponse().setResponseCode(207)
+                            .setBody("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">$responses</d:multistatus>")
+                    }
                     else -> MockResponse().setResponseCode(405)
                 }
             }
@@ -773,6 +783,60 @@ class RepositoryTest {
         assertEquals(listOf("Folge 2", "Folge x"), c.queue())
         a.sync.sync()
         assertEquals(listOf("Folge 2", "Folge x"), a.queue())
+    }
+
+    @Test
+    fun statisticsAddUpTheDevicesOfTheAccount() = runBlocking {
+        val a = device()
+        val b = device()
+        serve("/feed.xml", rss(Triple("1", "Eins", recent), Triple("2", "Zwei", recent)))
+        a.repo.addFeed(url("/feed.xml"), null)
+        a.sync.sync()
+        b.sync.sync()
+        b.repo.refreshAll()
+        suspend fun Device.id(guid: String) = repo.articleDao.byGuid(repo.feedDao.all().single().id, guid)!!.id
+        suspend fun Device.totals() = repo.listenDao.observeTotals(0).first()
+
+        a.repo.logListening(a.id("1"), 60_000, 90_000, finished = true)
+        b.repo.logListening(b.id("1"), 30_000, 30_000)
+        b.repo.logListening(b.id("2"), 120_000, 120_000)
+        a.sync.sync()
+        b.sync.sync()
+        a.sync.sync()
+
+        val dir = "/remote.php/dav/files/erika/Lesen/News/Statistik/"
+        assertEquals("one file per device", 2, dav.keys.count { it.startsWith(dir) })
+        for (d in listOf(a, b)) {
+            val totals = d.totals()
+            assertEquals(210_000L, totals.listenedMs)
+            assertEquals(240_000L, totals.contentMs)
+            assertEquals(1, totals.finished)
+            assertEquals("the same episode on two devices counts once", 2, totals.episodes)
+            val feed = d.repo.listenDao.observeTopFeeds(0, 5).first().single()
+            assertEquals("Testfeed", feed.feedTitle)
+            assertEquals(210_000L, feed.listenedMs)
+            assertEquals(210_000L, d.repo.listenDao.observeDays(0).first().single().listenedMs)
+        }
+
+        // Syncing again counts nothing twice; more listening on B arrives.
+        b.repo.logListening(b.id("2"), 10_000, 10_000)
+        b.sync.sync()
+        a.sync.sync()
+        a.sync.sync()
+        assertEquals(220_000L, a.totals().listenedMs)
+
+        // A damaged file of B: what A knew of B stays. B's file deleted: A forgets B.
+        val bFile = dav.keys.single { it.startsWith(dir) && dav.getValue(it).contains("130000") }
+        dav[bFile] = "kaputt"
+        a.sync.sync()
+        assertEquals(220_000L, a.totals().listenedMs)
+        dav.remove(bFile)
+        a.sync.sync()
+        assertEquals(60_000L, a.totals().listenedMs)
+        // B uploads its file again with the next sync, even unchanged.
+        b.sync.sync()
+        a.sync.sync()
+        assertEquals(220_000L, a.totals().listenedMs)
     }
 
     @Test

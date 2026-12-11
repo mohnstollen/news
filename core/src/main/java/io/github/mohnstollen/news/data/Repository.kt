@@ -454,7 +454,9 @@ class Repository(
         val done = if (finished) 1 else 0
         db.withTransaction {
             val updated = listenDao.add(day, articleId, feed.title, listenedMs, contentMs, done)
-            if (updated == 0) listenDao.insert(ListenEntry(day, articleId, feed.url, feed.title, listenedMs, contentMs, done))
+            if (updated == 0) {
+                listenDao.insert(ListenEntry(day, articleId, feed.url, feed.title, listenedMs, contentMs, done, article.guid))
+            }
         }
     }
 
@@ -465,6 +467,57 @@ class Repository(
         articleDao.setNote(id, note?.trim()?.ifBlank { null }, System.currentTimeMillis())
 
     // ---- sync -------------------------------------------------------------------------------
+
+    /** This device's id for the statistics files; made up once. */
+    suspend fun deviceId(): String = db.withTransaction {
+        syncMetaDao.get(SyncMetaDao.DEVICE_ID)?.let { return@withTransaction java.lang.Long.toHexString(it) }
+        val id = java.security.SecureRandom().nextLong() and Long.MAX_VALUE
+        syncMetaDao.put(SyncMeta(SyncMetaDao.DEVICE_ID, id))
+        java.lang.Long.toHexString(id)
+    }
+
+    /** This device's listening, for its statistics file. */
+    suspend fun exportStats(device: String): SyncStats = SyncStats(
+        device = device,
+        entries = listenDao.own().map {
+            SyncListening(
+                day = it.day,
+                feedUrl = it.feedUrl,
+                feedTitle = it.feedTitle,
+                // Without a guid the episode is known only here.
+                episode = it.guid ?: "id:$device:${it.articleId}",
+                listenedMs = it.listenedMs,
+                contentMs = it.contentMs,
+                finished = it.finished,
+            )
+        },
+    )
+
+    /**
+     * The listening of the other devices, replacing what was known of them. Devices neither given
+     * nor in [unreadable] (whose file could not be read this time) are forgotten.
+     */
+    suspend fun applyRemoteStats(others: List<SyncStats>, unreadable: List<String> = emptyList()) = db.withTransaction {
+        val keep = others.map { it.device } + unreadable
+        if (keep.isEmpty()) listenDao.clearRemote() else listenDao.keepOnlyDevices(keep)
+        for (stats in others) {
+            listenDao.clearDevice(stats.device)
+            stats.entries.chunked(MAX_SQL_VARIABLES / 8).forEach { chunk ->
+                listenDao.insertRemote(
+                    chunk.map {
+                        RemoteListenEntry(
+                            stats.device, it.day, it.episode, it.feedUrl, it.feedTitle, it.listenedMs, it.contentMs, it.finished,
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /** Whether [hash] differs from that of the statistics file uploaded last ([markStatsUploaded]). */
+    suspend fun statsChanged(hash: Long): Boolean = syncMetaDao.get(SyncMetaDao.STATS_UPLOADED) != hash
+
+    suspend fun markStatsUploaded(hash: Long) = syncMetaDao.put(SyncMeta(SyncMetaDao.STATS_UPLOADED, hash))
 
     suspend fun exportSyncState(): SyncState {
         val feeds = feedDao.all().map {

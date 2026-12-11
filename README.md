@@ -126,7 +126,8 @@ sie nicht brauchen.
 - **Sleep-Timer** im Player: 5 bis 90 Minuten oder bis zum Ende der Folge, mit sanftem Ausblenden
 - **Statistik**: Hörzeit dieser Woche, dieses Monats, dieses Jahres und insgesamt, Lieblingspodcast,
   meistgehörte Podcasts, die letzten 7 Tage, zu Ende gehörte Folgen und durch Geschwindigkeit
-  gesparte Zeit. Bleibt erhalten, wenn ein Podcast abbestellt wird
+  gesparte Zeit. Bleibt erhalten, wenn ein Podcast abbestellt wird. Mit Nextcloud-Synchronisation
+  zählt sie alle Geräte des Kontos zusammen
 - **Podcasts entdecken**: Suche im öffentlichen Podcast-Katalog von Apple und Vorschläge passend zu den
   abonnierten Podcasts („Weil du … hörst“): gleiche Kategorie, Themen aus den Folgentiteln, für alle
   oder einen ausgewählten Podcast. Ein Tipp auf einen Podcast zeigt die letzten Folgen und wie oft er
@@ -205,6 +206,10 @@ Die App legt im gewählten Ordner zwei Dateien an:
   Gerät danach zu Ende gehört oder archiviert wurde, bleibt dort draußen. Beim ersten Abgleich nach
   dem Update gehen keine Folgen verloren: Die Warteschlangen werden zusammengeführt.
 - `feeds.opml`: Kopie der Abonnements für andere Programme. Wird nur geschrieben, nie gelesen.
+- `Statistik/<geräte-id>.json`: die Hörzeit dieses Geräts (pro Tag und Folge). Jedes Gerät
+  schreibt nur seine eigene Datei und liest die der anderen; die Statistik zählt alle zusammen,
+  eine auf mehreren Geräten gehörte Folge zählt dabei als eine. Wird die Datei eines
+  ausrangierten Geräts gelöscht, fällt seine Hörzeit aus der Statistik.
 
 Der Gelesen-Status wird nicht synchronisiert. Das Passwort wird verschlüsselt im Android
 Keystore abgelegt.
