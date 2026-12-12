@@ -175,6 +175,15 @@ class PlayerConnection(context: Context) {
     companion object {
         val SPEEDS = listOf(0.8f, 1f, 1.2f, 1.5f, 1.8f, 2f)
 
+        /** The player's speed slider: 0.5× to 3× in steps of 0.1. */
+        const val MIN_SPEED = 0.5f
+        const val MAX_SPEED = 3f
+        /** Stops between the ends of the slider. */
+        const val SPEED_STEPS = 24
+
+        /** To the nearest tenth, so the slider never sets 1.2999999. */
+        fun roundSpeed(speed: Float): Float = (Math.round(speed * 10) / 10f).coerceIn(MIN_SPEED, MAX_SPEED)
+
         fun describe(e: PlaybackException): String = when (e.errorCode) {
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,

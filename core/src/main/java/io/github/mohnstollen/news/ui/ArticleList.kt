@@ -672,7 +672,7 @@ private val checkIcon: @Composable () -> Unit = {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchBar(text: String, placeholder: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+internal fun SearchBar(text: String, placeholder: String, onChange: (String) -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     TopAppBar(

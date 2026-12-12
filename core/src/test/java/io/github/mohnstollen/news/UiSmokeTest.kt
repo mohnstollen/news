@@ -553,8 +553,11 @@ class EpisodeUiTest : UiTestBase() {
             compose.onNode(hasClickAction() and hasText("Die Audiodatei ist nicht (mehr) abrufbar"), useUnmergedTree = false)
                 .performClick()
             waitFor("Geschwindigkeit")
-            compose.onNodeWithText("1,5×").performScrollTo().performClick()
+            // The speed slider snaps to tenths.
+            compose.onNodeWithContentDescription("Geschwindigkeit").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(1.53f) }
             eventually("speed") { context.container.settings.current.playbackSpeed == 1.5f }
+            compose.onNodeWithText("1,5×").assertIsDisplayed()
             compose.onNodeWithText("Beenden").performScrollTo().performClick()
             eventually("mini player gone") { compose.onAllNodesWithText("Folge Eins").fetchSemanticsNodes().size == 1 }
 
@@ -799,6 +802,15 @@ class PodfangModeUiTest : UiTestBase() {
         tab("Podcasts")
         waitFor("Beispielfeed")
         screenshot("podfang-podcasts")
+        // Searching the grid, past the filter.
+        compose.onNodeWithContentDescription("Podcasts durchsuchen").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("gibtsnicht")
+        waitFor("Kein Podcast passt zu „gibtsnicht“.")
+        compose.onNodeWithContentDescription("Eingabe löschen").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("BEISPIEL")
+        waitFor("Beispielfeed")
+        compose.onNodeWithContentDescription("Suche schließen").performClick()
+        waitFor("Neu in 7 Tagen")
         compose.onNodeWithText("Beispielfeed").performClick()
         waitFor("32 Folgen")
         compose.onNodeWithContentDescription("Podcast abbestellen").assertIsDisplayed()

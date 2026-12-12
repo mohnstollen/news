@@ -275,16 +275,7 @@ private fun PlayerSheet(
                 SeekButton(back = false, onClick = player::seekForward, size = 56.dp)
             }
 
-            Text("Geschwindigkeit", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerConnection.SPEEDS.forEach { speed ->
-                    FilterChip(
-                        selected = kotlin.math.abs(state.speed - speed) < 0.01f,
-                        onClick = { player.setSpeed(speed) },
-                        label = { Text(speedLabel(speed)) },
-                    )
-                }
-            }
+            SpeedSlider(state.speed, player::setSpeed)
 
             Spacer(Modifier.height(8.dp))
             if (chapters.isNotEmpty()) {
@@ -414,6 +405,45 @@ private fun SleepTimerChips(player: PlayerConnection) {
             label = { Text("Folgenende") },
         )
         if (current != null) FilterChip(selected = false, onClick = timer::cancel, label = { Text("Aus") })
+    }
+}
+
+/**
+ * Speed from [PlayerConnection.MIN_SPEED] to [PlayerConnection.MAX_SPEED] in steps of 0.1. The
+ * player takes the new speed when the thumb is let go; "Normal" goes back to 1×.
+ */
+@Composable
+private fun SpeedSlider(speed: Float, onSpeed: (Float) -> Unit) {
+    // While the thumb is dragged, and until the player took the new speed, show where it is.
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(speed) { dragging = null }
+    val shown = dragging ?: speed
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text("Geschwindigkeit", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.width(8.dp))
+        Text(speedLabel(shown), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = { dragging = null; onSpeed(1f) }, enabled = kotlin.math.abs(shown - 1f) > 0.01f) {
+            Text("Normal")
+        }
+    }
+    val min = PlayerConnection.MIN_SPEED
+    val max = PlayerConnection.MAX_SPEED
+    Slider(
+        value = shown.coerceIn(min, max),
+        onValueChange = { dragging = PlayerConnection.roundSpeed(it) },
+        onValueChangeFinished = {
+            val chosen = dragging
+            if (chosen != null && kotlin.math.abs(chosen - speed) > 0.01f) onSpeed(chosen) else dragging = null
+        },
+        valueRange = min..max,
+        steps = PlayerConnection.SPEED_STEPS,
+        modifier = Modifier.semantics { contentDescription = "Geschwindigkeit" },
+    )
+    Row(Modifier.fillMaxWidth()) {
+        Text(speedLabel(min), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        Text(speedLabel(max), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

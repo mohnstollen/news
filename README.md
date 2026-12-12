@@ -73,8 +73,10 @@ sie nicht brauchen.
   Statistik, Podcasts entdecken, Gemerkt, Archiv). Kein Seitenmenü
 - **Podcast-Übersicht**: Cover, Erscheinungsrhythmus und alle Folgen mit Abspielen, Herunterladen und
   Einreihen; Einstellungen des Podcasts und Abbestellen. Aus jeder Folge erreichbar
-- **Podcasts-Tab sortieren und filtern**: alphabetisch, nach neuester Folge oder nach Zahl ungehörter Folgen;
-  Filter „Neu in 7 Tagen“ und „Neu in 30 Tagen“ (nach der neuesten Folge). Die Wahl bleibt gespeichert
+- **Podcasts-Tab sortieren, filtern und durchsuchen**: alphabetisch, nach neuester Folge oder nach Zahl
+  ungehörter Folgen; Filter „Neu in 7 Tagen“ und „Neu in 30 Tagen“ (nach der neuesten Folge). Die Wahl
+  bleibt gespeichert. Die Suche (Lupe) findet Podcasts nach Name oder Ordner, ohne auf Groß-/Kleinschreibung
+  und Akzente zu achten („lohr“ findet „Löhr“), und sucht dabei in allen Abos, unabhängig vom Filter
 - **Updates pausieren** pro Podcast (Knopf in seiner Übersicht): Er wird beim Aktualisieren übersprungen,
   erscheint im Raster blasser mit Pause-Zeichen; die Folgen bleiben. Datenbank Version 10
 - **Pro Podcast**: eigene Geschwindigkeit (eine Änderung im Player gilt dann nur für diesen Podcast) und
@@ -85,8 +87,9 @@ sie nicht brauchen.
 - **Kapitel** im Player: aus dem Feed (Podlove Simple Chapters), aus einer verlinkten Kapiteldatei
   (Podcasting 2.0) oder aus der MP3-Datei (ID3); aktuelles Kapitel, Liste zum Springen, vorheriges
   und nächstes Kapitel
-- **Wiedergabe** im Hintergrund mit Mini-Player, Player mit Positionsregler und Geschwindigkeit
-  (0,8× bis 2×, auch direkt in der Folge umschaltbar), 10 s zurück / 30 s vor, Steuerung über
+- **Wiedergabe** im Hintergrund mit Mini-Player, Player mit Positionsregler und
+  Geschwindigkeitsregler (0,5× bis 3× in Schritten von 0,1, „Normal“ setzt auf 1× zurück; in der Folge
+  auch direkt umschaltbar), 10 s zurück / 30 s vor, Steuerung über
   Benachrichtigung, Sperrbildschirm, Kopfhörer und Bluetooth. Auf dem Sperrbildschirm und in der
   Benachrichtigung: vorherige/nächste Folge (aus der Warteschlange), 10 s zurück und 30 s vor; welches
   Paar neben Play liegt, ist einstellbar (manche Handys zeigen dort nur zwei Knöpfe); zurück liegt immer links
