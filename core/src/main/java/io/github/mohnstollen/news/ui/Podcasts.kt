@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -89,12 +90,26 @@ fun PodcastsScreen(
     val feeds by remember { repo.feedDao.observePodcasts() }.collectAsStateWithLifecycle(null)
     val sort = PodcastOrder.sortOf(prefs.podcastSort)
     var sortMenu by remember { mutableStateOf(false) }
+    // What is typed into the search field; null while the search is closed.
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = search != null) { search = null }
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            val query = search
+            if (query != null) {
+                SearchBar(
+                    text = query,
+                    placeholder = "Podcasts durchsuchen",
+                    onChange = { search = it },
+                    onClose = { search = null },
+                )
+            } else TopAppBar(
                 title = { Text("Podcasts") },
                 actions = {
+                    IconButton(onClick = { search = "" }, enabled = !feeds.isNullOrEmpty()) {
+                        Icon(Icons.Default.Search, contentDescription = "Podcasts durchsuchen")
+                    }
                     Box {
                         IconButton(onClick = { sortMenu = true }) { Icon(AppIcons.Sort, contentDescription = "Sortieren") }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -136,8 +151,12 @@ fun PodcastsScreen(
             }
             return@Scaffold
         }
-        val shown = remember(list, sort, prefs.podcastFilterDays) {
-            PodcastOrder.apply(list, sort, prefs.podcastFilterDays, System.currentTimeMillis())
+        val query = search.orEmpty().trim()
+        val searching = query.isNotEmpty()
+        // A search looks through all podcasts, whatever the filter.
+        val days = if (searching) 0 else prefs.podcastFilterDays
+        val shown = remember(list, sort, days, query) {
+            PodcastOrder.search(PodcastOrder.apply(list, sort, days, System.currentTimeMillis()), query)
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
@@ -147,7 +166,7 @@ fun PodcastsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Which podcasts: all, or those with a new episode lately.
-            item(span = { GridItemSpan(maxLineSpan) }, key = "filter") {
+            if (!searching) item(span = { GridItemSpan(maxLineSpan) }, key = "filter") {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PodcastOrder.FILTER_DAYS.forEach { days ->
                         FilterChip(
@@ -161,7 +180,8 @@ fun PodcastsScreen(
             if (shown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "none") {
                     Text(
-                        "Keine Podcasts mit neuen Folgen in dieser Zeit.",
+                        if (searching) "Kein Podcast passt zu „$query“."
+                        else "Keine Podcasts mit neuen Folgen in dieser Zeit.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 16.dp),
                     )

@@ -35,5 +35,24 @@ object PodcastOrder {
         }
     }
 
+    /**
+     * The podcasts whose title or folder contains every word of [query], ignoring case and accents
+     * ("lohr" finds "Löhr"). A blank query keeps all.
+     */
+    fun search(entries: List<PodcastEntry>, query: String): List<PodcastEntry> {
+        val words = fold(query).split(separators).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return entries
+        return entries.filter { entry ->
+            val text = fold(entry.feed.title + " " + entry.feed.category.orEmpty())
+            words.all { it in text }
+        }
+    }
+
+    private val separators = Regex("[^\\p{L}\\p{N}]+")
+    private val marks = Regex("\\p{M}+")
+
+    private fun fold(text: String): String =
+        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(marks, "")
+
     private const val DAY_MS = 24L * 60 * 60 * 1000
 }

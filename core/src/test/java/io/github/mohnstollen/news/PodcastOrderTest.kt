@@ -37,4 +37,19 @@ class PodcastOrderTest {
         assertEquals(4, titles(Sort.TITLE, days = 0).size)
         assertEquals("unknown sort falls back", Sort.TITLE, PodcastOrder.sortOf("kaputt"))
     }
+
+    @Test
+    fun searchesTitlesAndFoldersIgnoringCaseAndAccents() {
+        val podcasts = entries + PodcastEntry(
+            Feed(url = "https://faz.example", title = "F.A.Z. Löhr & Pennekamp", category = "Politik"), 1, now,
+        )
+        fun found(query: String) = PodcastOrder.search(podcasts, query).map { it.feed.title }
+        assertEquals(listOf("bier und Bahn"), found("BIER"))
+        assertEquals("accents", listOf("F.A.Z. Löhr & Pennekamp"), found("lohr"))
+        assertEquals("every word, in any order", listOf("F.A.Z. Löhr & Pennekamp"), found("pennekamp löhr"))
+        assertEquals("folder", listOf("F.A.Z. Löhr & Pennekamp"), found("politik"))
+        assertEquals("part of a word, spaces around", listOf("Crashkurs", "Club Room"), found("  c r "))
+        assertEquals(emptyList<String>(), found("bier geschichte"))
+        assertEquals("blank keeps all", 5, found(" ").size)
+    }
 }
