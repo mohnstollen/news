@@ -48,7 +48,7 @@ class PodcastOrderTest {
         assertEquals("accents", listOf("F.A.Z. Löhr & Pennekamp"), found("lohr"))
         assertEquals("every word, in any order", listOf("F.A.Z. Löhr & Pennekamp"), found("pennekamp löhr"))
         assertEquals("folder", listOf("F.A.Z. Löhr & Pennekamp"), found("politik"))
-        assertEquals(listOf("Club Room", "Crashkurs"), found("  cr "))
+        assertEquals("part of a word, spaces around", listOf("Crashkurs", "Club Room"), found("  c r "))
         assertEquals(emptyList<String>(), found("bier geschichte"))
         assertEquals("blank keeps all", 5, found(" ").size)
     }
