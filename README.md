@@ -138,7 +138,9 @@ sie nicht brauchen.
   abonnierten Podcasts („Weil du … hörst“): gleiche Kategorie, Themen aus den Folgentiteln, für alle
   oder einen ausgewählten Podcast. Ein Tipp auf einen Podcast zeigt die letzten Folgen und wie oft er
   erscheint. Fragt den Katalog nur auf Knopfdruck; dabei gehen Podcast-Namen und Stichwörter an Apple,
-  ohne Konto
+  ohne Konto. Dazu die Podcast-**Charts** von Apple (Top 50 des Landes) und von **ARD Sounds** die Charts und
+  „Neu dabei“, wie sie dort auf der Startseite stehen. Ein Tipp sucht den Feed des Podcasts und zeigt ihn;
+  was es nur in ARD Sounds gibt, hat keinen Feed und öffnet sich dort
 - Spricht von Folgen und Podcasts statt von Artikeln und Feeds; kein Volltext, kein Artikel-Widget
 
 ## Bauen
@@ -243,6 +245,7 @@ Pfade relativ zu `core/src/main/java/io/github/mohnstollen/news/`.
 | `data/Database.kt` | Room-Datenbank: Feeds, Artikel, Warteschlange, Hör-Protokoll, Löschmarker, Suchindex |
 | `data/Chapters.kt` | Kapitel aus Feed, Kapiteldatei und ID3 |
 | `data/Recommendations.kt` | Podcast-Suche und Vorschläge über den Katalog von Apple |
+| `data/Charts.kt` | Charts von Apple, Charts und Neues von ARD Sounds |
 | `playback/` | Wiedergabedienst, Android-Auto-Mediathek und Cover, Downloads, Sleep-Timer (nur Podfang) |
 | `data/FeedParser.kt` | RSS 2.0, RSS 1.0 (RDF) und Atom, Datumsformate |
 | `data/Network.kt` | Abruf, Feed-Suche auf Webseiten, Volltext-Extraktion |

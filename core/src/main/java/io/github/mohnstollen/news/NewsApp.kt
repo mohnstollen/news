@@ -5,6 +5,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import androidx.room.Room
 import io.github.mohnstollen.news.data.AppDatabase
+import io.github.mohnstollen.news.data.Charts
 import io.github.mohnstollen.news.data.FeedFetcher
 import io.github.mohnstollen.news.data.FullTextExtractor
 import io.github.mohnstollen.news.data.GpodderSync
@@ -45,6 +46,9 @@ class AppContainer(app: Application, val features: AppFeatures) {
     val downloads = Downloads(app, repository, settings)
     val sleepTimer = SleepTimer()
     val recommender = Recommender(http, repository)
+    /** Replaced in tests, which must not ask the real servers. */
+    var charts = Charts(http, recommender)
+        internal set
     val playerWidget = PlayerWidgetUpdater(app, repository, settings)
     val updates = UpdateChecker(http)
 
