@@ -176,6 +176,74 @@ class PlaybackServiceTest {
     }
 
     @Test
+    fun anEpisodeFromTheMiddleOfTheQueueIsFollowedByTheOneAfterIt() {
+        val ids = runBlocking {
+            val feedId = repo.feedDao.insert(Feed(url = "https://example.org/feed", title = "Der Podcast"))
+            val ids = repo.articleDao.insertAll(
+                listOf("a", "b", "c").map { guid ->
+                    Article(
+                        feedId = feedId, guid = guid, title = "Folge $guid", pubDate = 0, fetchedAt = 0,
+                        enclosureUrl = "https://cdn.example.org/$guid.wav", enclosureType = "audio/wav",
+                        downloadPath = silence("$guid.wav", seconds = if (guid == "b") 0.5 else 100.0).path,
+                    )
+                },
+            )
+            ids.forEach { repo.enqueue(it, handOn = false) }
+            ids
+        }
+        val session = startService().sessions.single()
+        val player = session.player
+        val future = MediaController.Builder(context, session.token).buildAsync()
+        waitFor("controller") { future.isDone }
+        val controller = future.get()
+        controller.setMediaItem(MediaItem.Builder().setMediaId(ids[1].toString()).build())
+        controller.prepare()
+        controller.play()
+        waitFor("b loaded") { player.currentMediaItem?.mediaId == ids[1].toString() }
+        waitFor("the episode after b") {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+            player.currentMediaItem?.mediaId != ids[1].toString()
+        }
+        assertEquals(ids[2].toString(), player.currentMediaItem?.mediaId)
+        assertEquals("b is done", listOf(ids[0], ids[2]), runBlocking { repo.queueDao.ids() })
+        controller.release()
+    }
+
+    @Test
+    fun aPausedEpisodeFollowsWhatWasHeardOnAnotherDevice() {
+        val id = runBlocking {
+            val feedId = repo.feedDao.insert(Feed(url = "https://example.org/feed", title = "Der Podcast"))
+            repo.articleDao.insertAll(
+                listOf(
+                    Article(
+                        feedId = feedId, guid = "ep", title = "Folge 1", pubDate = 0, fetchedAt = 0,
+                        enclosureUrl = "https://cdn.example.org/ep1.mp3", durationSeconds = 3600, playPosition = 60_000,
+                    ),
+                ),
+            ).single()
+        }
+        val service = startService()
+        val player = service.sessions.single().player
+        val future = MediaController.Builder(context, service.sessions.single().token).buildAsync()
+        waitFor("controller") { future.isDone }
+        future.get().setMediaItem(MediaItem.Builder().setMediaId(id.toString()).build())
+        waitFor("episode") { player.currentPosition == 60_000L }
+
+        runBlocking { repo.applyRemotePlay(id, 900_000, played = false, at = System.currentTimeMillis()) }
+        waitFor("the other device's position") { player.currentPosition == 900_000L }
+
+        runBlocking { repo.applyRemotePlay(id, 0, played = true, at = System.currentTimeMillis()) }
+        waitFor("finished there, so unloaded here") { player.mediaItemCount == 0 }
+        future.get().release()
+        services.remove(service)
+        service.onDestroy()
+        runBlocking {
+            assertTrue(repo.articleDao.byId(id)!!.playedAt > 0)
+            assertTrue("only loaded here: nothing to report", repo.playActionDao.pending().isEmpty())
+        }
+    }
+
+    @Test
     fun theEndBufferSkipsTheOutroDeletesTheDownloadAndGoesOn() {
         val (first, second, file) = runBlocking {
             val feedId = repo.feedDao.insert(Feed(url = "https://example.org/feed", title = "Der Podcast"))

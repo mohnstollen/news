@@ -20,6 +20,7 @@ import io.github.mohnstollen.news.playback.Downloads
 import io.github.mohnstollen.news.playback.SleepTimer
 import io.github.mohnstollen.news.widget.PlayerWidgetUpdater
 import io.github.mohnstollen.news.work.RefreshWorker
+import io.github.mohnstollen.news.work.SyncWorker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
@@ -51,6 +52,7 @@ class AppContainer(app: Application, val features: AppFeatures) {
         if (features.podcasts) {
             repository.onNewEpisodes = downloads::enqueueNewEpisodes
             repository.onQueued = downloads::onQueued
+            repository.onQueueChanged = { SyncWorker.afterChange(app) }
             // Switching "Downloads nur im WLAN" applies to waiting downloads at once.
             repository.scope.launch {
                 settings.flow.map { it.downloadWifiOnly }.distinctUntilChanged().drop(1)

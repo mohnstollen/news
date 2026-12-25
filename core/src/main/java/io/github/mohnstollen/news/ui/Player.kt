@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mohnstollen.news.data.PlayOrder
 import io.github.mohnstollen.news.playback.DownloadProgress
 import io.github.mohnstollen.news.data.Chapter
 import io.github.mohnstollen.news.data.Chapters
@@ -285,13 +286,14 @@ private fun PlayerSheet(
             SleepTimerChips(player)
 
             val queue by player.queue.collectAsStateWithLifecycle(emptyList())
-            queue.firstOrNull()?.let { next ->
+            val upNext = PlayOrder.upNext(queue, state.articleId) { it.id }
+            upNext.firstOrNull()?.let { next ->
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Als Nächstes", style = MaterialTheme.typography.labelLarge)
                         Text(
-                            next.title + if (queue.size > 1) " (+${queue.size - 1})" else "",
+                            next.title + if (upNext.size > 1) " (+${upNext.size - 1})" else "",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

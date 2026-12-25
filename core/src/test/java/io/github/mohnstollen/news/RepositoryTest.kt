@@ -406,9 +406,11 @@ class RepositoryTest {
         d.repo.enqueue(drei)
         assertEquals("queued again: moved to the end", listOf(zwei, eins, drei), d.repo.queueDao.ids())
 
-        // The playing episode stays in the queue; the next one is the first other one.
+        // The playing episode stays in the queue; the next one is the one after it.
         assertEquals(zwei, d.repo.nextInQueue(null))
         assertEquals(eins, d.repo.nextInQueue(zwei))
+        assertEquals("from the middle on, not from the top", drei, d.repo.nextInQueue(eins))
+        assertEquals("after the last, the others", zwei, d.repo.nextInQueue(drei))
         assertEquals(listOf(zwei, eins, drei), d.repo.queueDao.observe().first().map { it.id })
         // Heard: it leaves the queue.
         d.repo.setPlayed(zwei, true)

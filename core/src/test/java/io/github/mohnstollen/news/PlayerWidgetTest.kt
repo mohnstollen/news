@@ -100,7 +100,7 @@ class PlayerWidgetTest {
         assertTrue(playing.loaded && playing.playing)
         assertEquals(1_600_000L, playing.endsAtElapsedMs)
         assertNull(playing.remainingMs)
-        assertEquals("the rest of the queue, as next plays it", listOf(1L, 3L, 4L), playing.upNext.map { it.id })
+        assertEquals("what follows it in the queue, as next plays it", listOf(3L, 4L, 5L), playing.upNext.map { it.id })
 
         val paused = PlayerWidget.model(now.copy(playing = false), queue, speed = 1f)
         assertEquals(600_000L, paused.remainingMs)

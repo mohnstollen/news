@@ -64,6 +64,7 @@ import io.github.mohnstollen.news.widget.NewsWidget
 import io.github.mohnstollen.news.widget.PlayerWidget
 import io.github.mohnstollen.news.widget.WidgetSource
 import io.github.mohnstollen.news.work.Notifier
+import io.github.mohnstollen.news.work.SyncWorker
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -80,6 +81,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (podcasts) player.connect()
+        // The queue as another device left it.
+        SyncWorker.onOpen(this)
     }
 
     private fun readIntent(intent: Intent?) {
@@ -203,6 +206,9 @@ class MainActivity : ComponentActivity() {
                     composable("downloads") {
                         DownloadsScreen(onBack = { nav.popBackStack() }, onOpenArticle = { nav.navigate("reader/$it") })
                     }
+                    composable("history") {
+                        HistoryScreen(onBack = { nav.popBackStack() }, onOpenArticle = { nav.navigate("reader/$it") })
+                    }
                     composable("stats") { StatsScreen(onBack = { nav.popBackStack() }) }
                     composable("discover") { DiscoverScreen(onBack = { nav.popBackStack() }) }
                     // Opened from "Mehr" with tabs, so it has a back arrow either way.
@@ -291,6 +297,11 @@ private fun TabScaffold(
                                         text = { Text("Archiv") },
                                         leadingIcon = { Icon(AppIcons.Archive, contentDescription = null) },
                                         onClick = { moreOpen = false; onShowScope(MainViewModel.ListScope.Archive); go("list") },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Verlauf") },
+                                        leadingIcon = { Icon(AppIcons.History, contentDescription = null) },
+                                        onClick = { moreOpen = false; nav.navigate("history") },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Statistik") },
@@ -478,6 +489,16 @@ object AppIcons {
     /** Four squares: the podcasts as a grid of covers. */
     val Grid: ImageVector by lazy {
         icon("Grid", "M3,3h8v8H3V3zM13,3h8v8h-8V3zM3,13h8v8H3v-8zM13,13h8v8h-8v-8z")
+    }
+
+    /** Clock turning back: what was listened to. */
+    val History: ImageVector by lazy {
+        icon(
+            "History",
+            "M13,3c-4.97,0 -9,4.03 -9,9L1,12l3.89,3.89 0.07,0.14L9,12L6,12c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7" +
+                "c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9z" +
+                "M12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08L13.5,8L12,8z",
+        )
     }
 
     /** Bar chart: statistics. */

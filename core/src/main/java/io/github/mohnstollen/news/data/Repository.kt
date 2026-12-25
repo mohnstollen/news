@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -328,6 +329,9 @@ class Repository(
     /** Remembers where playback of an episode stopped. */
     /** Also noted for gPodder Sync, like every change of where an episode was heard. */
     suspend fun savePlayPosition(id: Long, positionMs: Long) = db.withTransaction {
+        // Not moved: nothing new. Otherwise an episode merely loaded here would, with its old
+        // position but a newer time, beat what was heard on another device since.
+        if (articleDao.playPosition(id) == positionMs) return@withTransaction
         articleDao.setPlayPosition(id, positionMs)
         playActionDao.record(id, positionMs, System.currentTimeMillis())
     }
@@ -356,7 +360,16 @@ class Repository(
      * Where an episode was heard on another device (from gPodder Sync), unless it changed here
      * later. Not noted for sending back. Returns whether it was taken over.
      */
-    suspend fun applyRemotePlay(id: Long, positionMs: Long, played: Boolean, at: Long): Boolean = changingQueue {
+    suspend fun applyRemotePlay(id: Long, positionMs: Long, played: Boolean, at: Long): Boolean {
+        val applied = takeOverRemotePlay(id, positionMs, played, at)
+        if (applied) remotePlays.tryEmit(id)
+        return applied
+    }
+
+    /** Episodes whose position was taken over from another device; the player follows if one is loaded. */
+    val remotePlays = MutableSharedFlow<Long>(extraBufferCapacity = 64)
+
+    private suspend fun takeOverRemotePlay(id: Long, positionMs: Long, played: Boolean, at: Long): Boolean = changingQueue {
         val article = articleDao.byId(id) ?: return@changingQueue false
         val local = playActionDao.byArticle(id)
         if (local != null && local.at >= at) return@changingQueue false
@@ -430,17 +443,25 @@ class Repository(
     }
 
     /**
-     * The episode to play after [currentId]: the first one in the queue other than it. The queue
-     * keeps the playing episode until it is played to the end.
+     * The episode to play after [currentId], see [PlayOrder]. The queue keeps the playing episode
+     * until it is played to the end; ask before it is taken out, or its place is lost.
      */
-    suspend fun nextInQueue(currentId: Long?): Long? = queueDao.ids().firstOrNull { it != currentId }
+    suspend fun nextInQueue(currentId: Long?): Long? = PlayOrder.upNext(queueDao.ids(), currentId) { it }.firstOrNull()
+
+    /** Told about each change of the queue made here (not one taken over from the sync), e.g. to sync it. */
+    var onQueueChanged: (() -> Unit)? = null
 
     /** Runs [block] in a transaction and notes the time if it changed the queue, for the sync. */
-    private suspend fun <T> changingQueue(block: suspend () -> T): T = db.withTransaction {
-        val before = queueDao.ids()
-        val result = block()
-        if (queueDao.ids() != before) syncMetaDao.put(SyncMeta(SyncMetaDao.QUEUE_CHANGED, System.currentTimeMillis()))
-        result
+    private suspend fun <T> changingQueue(block: suspend () -> T): T {
+        val (result, changed) = db.withTransaction {
+            val before = queueDao.ids()
+            val result = block()
+            val changed = queueDao.ids() != before
+            if (changed) syncMetaDao.put(SyncMeta(SyncMetaDao.QUEUE_CHANGED, System.currentTimeMillis()))
+            result to changed
+        }
+        if (changed) onQueueChanged?.invoke()
+        return result
     }
 
     // ---- Statistics -------------------------------------------------------------------------

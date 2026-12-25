@@ -8,7 +8,11 @@ import io.github.mohnstollen.news.data.Feed
 import io.github.mohnstollen.news.data.GpodderAction
 import io.github.mohnstollen.news.data.GpodderClient
 import io.github.mohnstollen.news.data.GpodderSync
+import io.github.mohnstollen.news.data.SyncListening
+import io.github.mohnstollen.news.data.SyncStats
 import io.github.mohnstollen.news.ui.container
+import io.github.mohnstollen.news.work.SyncWorker
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -192,6 +196,64 @@ class GpodderSyncTest {
         // Its own actions coming back change nothing.
         sync()
         runBlocking { assertTrue(repo.articleDao.byId(started)!!.playedAt > 0) }
+    }
+
+    @Test
+    fun changesAreSyncedSoonAndOpeningTheAppFetches() {
+        val work = androidx.work.WorkManager.getInstance(context)
+        fun requests() = work.getWorkInfosForUniqueWork(SyncWorker.WORK_NAME).get().filter { !it.state.isFinished }
+        val id = episode(feed("https://a.example/feed", "A"), "folge")
+        assertTrue(requests().isEmpty())
+
+        runBlocking { repo.enqueue(id, handOn = false) }
+        val request = requests().single()
+        val driver = androidx.work.testing.WorkManagerTestInitHelper.getTestDriver(context)!!
+        driver.setInitialDelayMet(request.id)
+        driver.setAllConstraintsMet(request.id)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (requests().isNotEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertTrue("queue uploaded", cloud.files.entries.any { it.key.endsWith("news-sync.json") && "folge" in it.value })
+        assertTrue("taking over the merged queue is no change of its own", requests().isEmpty())
+
+        // Opened again right after: nothing to fetch. Later: fetched.
+        SyncWorker.onOpen(context)
+        assertTrue(requests().isEmpty())
+        settings.update { it.copy(lastSync = System.currentTimeMillis() - 60_000) }
+        SyncWorker.onOpen(context)
+        assertEquals(1, requests().size)
+
+        // Switched off: only by hand in the settings.
+        work.cancelAllWork().result.get()
+        settings.update { it.copy(ncAutoSync = false) }
+        SyncWorker.onOpen(context)
+        runBlocking { repo.dequeue(id) }
+        assertTrue(requests().isEmpty())
+    }
+
+    @Test
+    fun theHistoryListsWhatAllDevicesHeardByDay() {
+        val feedId = feed("https://a.example/feed", "A")
+        val here = episode(feedId, "hier")
+        val there = episode(feedId, "dort")
+        val today = java.time.LocalDate.now().toEpochDay()
+        runBlocking {
+            repo.logListening(here, 60_000, 60_000)
+            repo.applyRemoteStats(
+                listOf(
+                    SyncStats(
+                        device = "tablet",
+                        entries = listOf(
+                            SyncListening(today, "https://a.example/feed", "A", "hier", 30_000, 30_000),
+                            SyncListening(today - 3, "https://a.example/feed", "A", "dort", 5_000, 5_000),
+                            SyncListening(today - 3, "https://a.example/feed", "A", "geloescht", 5_000, 5_000),
+                        ),
+                    ),
+                ),
+            )
+            val history = repo.listenDao.observeHistory(10).first()
+            assertEquals(listOf(today to here, today - 3 to there), history.map { it.day to it.id })
+            assertEquals("both devices together", 90_000L, history.first().listenedMs)
+        }
     }
 
     @Test

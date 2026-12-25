@@ -211,8 +211,12 @@ fun SettingsScreen(onBack: (() -> Unit)?, onOpenDownloads: (() -> Unit)? = null)
                 loginFlow = container.loginFlow,
             )
             SwitchRow(
-                title = "Bei jedem Hintergrund-Update synchronisieren",
-                subtitle = null,
+                title = if (container.features.podcasts) "Automatisch synchronisieren" else "Bei jedem Hintergrund-Update synchronisieren",
+                subtitle = if (container.features.podcasts) {
+                    "Beim Öffnen der App, kurz nach Änderungen an der Warteschlange, beim Pausieren und bei jedem Hintergrund-Update."
+                } else {
+                    null
+                },
                 checked = prefs.ncAutoSync,
                 enabled = prefs.syncConfigured,
                 onChange = { value -> settings.update { it.copy(ncAutoSync = value) } },

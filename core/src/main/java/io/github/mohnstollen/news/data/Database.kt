@@ -296,6 +296,22 @@ data class FeedListening(
     val episodes: Int,
 )
 
+/** An episode listened to on one day, for the history. */
+data class HistoryItem(
+    /** Local date as days since 1970-01-01. */
+    val day: Long,
+    val id: Long,
+    val title: String,
+    val feedTitle: String,
+    val durationSeconds: Long?,
+    val playPosition: Long,
+    val playedAt: Long,
+    val imageUrl: String?,
+    val feedImageUrl: String?,
+    /** Time spent listening to it that day. */
+    val listenedMs: Long,
+)
+
 data class DayListening(val day: Long, val listenedMs: Long)
 
 @Dao
@@ -381,6 +397,19 @@ interface ListenDao {
 
     @Query("SELECT day, SUM(listenedMs) AS listenedMs FROM listening WHERE day >= :fromDay GROUP BY day ORDER BY day")
     fun observeDays(fromDay: Long): Flow<List<DayListening>>
+
+    /**
+     * What was listened to on all devices, per day and episode, the latest day first; within a day
+     * the unfinished ones first, then by when they were finished. Without episodes deleted since.
+     */
+    @Query(
+        "SELECT l.day, a.id, a.title, f.title AS feedTitle, a.durationSeconds, a.playPosition, a.playedAt, " +
+            "a.imageUrl, f.imageUrl AS feedImageUrl, SUM(l.listenedMs) AS listenedMs " +
+            "FROM listening l JOIN feeds f ON f.url = l.feedUrl " +
+            "JOIN articles a ON a.feedId = f.id AND a.guid = substr(l.episode, length(l.feedUrl) + 2) " +
+            "GROUP BY l.day, a.id ORDER BY l.day DESC, (a.playedAt = 0) DESC, a.playedAt DESC, a.id DESC LIMIT :limit",
+    )
+    fun observeHistory(limit: Int): Flow<List<HistoryItem>>
 
     @Query("SELECT DISTINCT feedUrl FROM listening")
     suspend fun feedUrls(): List<String>
@@ -637,6 +666,9 @@ interface ArticleDao {
 
     @Query("SELECT COUNT(*) FROM articles WHERE starred = 1")
     fun observeStarredCount(): Flow<Int>
+
+    @Query("SELECT playPosition FROM articles WHERE id = :id")
+    suspend fun playPosition(id: Long): Long?
 
     @Query("UPDATE articles SET archivedAt = :archivedAt WHERE id IN (:ids)")
     suspend fun setArchived(ids: List<Long>, archivedAt: Long)

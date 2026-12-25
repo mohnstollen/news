@@ -106,6 +106,7 @@ import io.github.mohnstollen.news.data.FeedWithUnread
 import io.github.mohnstollen.news.data.ReadVisibility
 import io.github.mohnstollen.news.data.SearchQuery
 import io.github.mohnstollen.news.ui.MainViewModel.ListScope
+import io.github.mohnstollen.news.work.SyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -344,6 +345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         keepVisible.value = emptySet()
         val feedId = (_scope.value as? ListScope.Single)?.feedId
+        SyncWorker.byUser(getApplication())
         repo.scope.launch {
             val result = repo.refresh(feedId)
             if (result.skipped) return@launch
