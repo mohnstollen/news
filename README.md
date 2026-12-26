@@ -70,7 +70,7 @@ sie nicht brauchen.
   eingereiht (beides abschaltbar). Zu Ende gehört verlässt eine Folge die Warteschlange, die Datei wird
   auf Wunsch gelöscht
 - **Tabs** unten: Neu, Warteschlange, Podcasts (Cover-Raster der Abos) und „Mehr“ (Einstellungen,
-  Statistik, Podcasts entdecken, Gemerkt, Archiv). Kein Seitenmenü
+  Verlauf, Statistik, Podcasts entdecken, Gemerkt, Archiv). Kein Seitenmenü
 - **Podcast-Übersicht**: Cover, Erscheinungsrhythmus und alle Folgen mit Abspielen, Herunterladen und
   Einreihen; Einstellungen des Podcasts und Abbestellen. Aus jeder Folge erreichbar
 - **Podcasts-Tab sortieren, filtern und durchsuchen**: alphabetisch, nach neuester Folge oder nach Zahl
@@ -115,7 +115,8 @@ sie nicht brauchen.
   unter Einstellungen → Podcasts
 - **Warteschlange**: Länge jeder Folge, ein Balken für das schon Gehörte, und die verbleibende Gesamtzeit; nach rechts wischen schiebt ans Ende
   („später“), nach links wischen nimmt heraus (mit Rückgängig); Reihenfolge mit Pfeilen ändern.
-  Die laufende Folge bleibt drin, bis sie zu Ende gehört ist.
+  Die laufende Folge bleibt drin, bis sie zu Ende gehört ist. Danach (und bei „nächste Folge“) kommt die,
+  die in der Liste auf sie folgt; am Ende der Liste geht es oben mit den übrigen weiter.
   Längen, die der Feed nicht nennt, lernt die App beim Abspielen
 - **Downloads nacheinander**: eine Folge nach der anderen, in der Reihenfolge der Warteschlange, damit bei
   langsamer Verbindung die nächste Folge zuerst fertig ist. Wartende Downloads zeigen, worauf sie warten:
@@ -127,6 +128,8 @@ sie nicht brauchen.
 - **Downloads**: Knopf an jeder Folge. Übersicht aller heruntergeladenen Folgen mit Gesamtlänge und
   Speicherbedarf unter Einstellungen → Podcasts → „Ansehen“
 - **Sleep-Timer** im Player: 5 bis 90 Minuten oder bis zum Ende der Folge, mit sanftem Ausblenden
+- **Verlauf**: die gehörten Folgen nach Tagen, neueste zuerst, mit Hörzeit; wieder abspielen oder einreihen.
+  Mit Nextcloud-Synchronisation von allen Geräten. Folgen, die nicht mehr in der App sind, fehlen
 - **Statistik**: Hörzeit dieser Woche, dieses Monats, dieses Jahres und insgesamt, Lieblingspodcast,
   meistgehörte Podcasts, die letzten 7 Tage, zu Ende gehörte Folgen und durch Geschwindigkeit
   gesparte Zeit. Bleibt erhalten, wenn ein Podcast abbestellt wird. Mit Nextcloud-Synchronisation
@@ -135,7 +138,9 @@ sie nicht brauchen.
   abonnierten Podcasts („Weil du … hörst“): gleiche Kategorie, Themen aus den Folgentiteln, für alle
   oder einen ausgewählten Podcast. Ein Tipp auf einen Podcast zeigt die letzten Folgen und wie oft er
   erscheint. Fragt den Katalog nur auf Knopfdruck; dabei gehen Podcast-Namen und Stichwörter an Apple,
-  ohne Konto
+  ohne Konto. Dazu die Podcast-**Charts** von Apple (Top 50 des Landes) und von **ARD Sounds** die Charts und
+  „Neu dabei“, wie sie dort auf der Startseite stehen. Ein Tipp sucht den Feed des Podcasts und zeigt ihn;
+  was es nur in ARD Sounds gibt, hat keinen Feed und öffnet sich dort
 - Spricht von Folgen und Podcasts statt von Artikeln und Feeds; kein Volltext, kein Artikel-Widget
 
 ## Bauen
@@ -214,6 +219,11 @@ Die App legt im gewählten Ordner zwei Dateien an:
   eine auf mehreren Geräten gehörte Folge zählt dabei als eine. Wird die Datei eines
   ausrangierten Geräts gelöscht, fällt seine Hörzeit aus der Statistik.
 
+**Wann synchronisiert wird** („Automatisch synchronisieren“): bei jedem Hintergrund-Update (Standard: alle
+60 Minuten). Podfang zusätzlich beim Öffnen der App, etwa 5 Sekunden nach einer Änderung an der
+Warteschlange, beim Pausieren und beim Herunterziehen der Liste. Ohne Netz wird es nachgeholt; „Nur im WLAN“ gilt
+auch hier, außer beim Herunterziehen.
+
 Der Gelesen-Status wird nicht synchronisiert. Das Passwort wird verschlüsselt im Android
 Keystore abgelegt.
 
@@ -235,6 +245,7 @@ Pfade relativ zu `core/src/main/java/io/github/mohnstollen/news/`.
 | `data/Database.kt` | Room-Datenbank: Feeds, Artikel, Warteschlange, Hör-Protokoll, Löschmarker, Suchindex |
 | `data/Chapters.kt` | Kapitel aus Feed, Kapiteldatei und ID3 |
 | `data/Recommendations.kt` | Podcast-Suche und Vorschläge über den Katalog von Apple |
+| `data/Charts.kt` | Charts von Apple, Charts und Neues von ARD Sounds |
 | `playback/` | Wiedergabedienst, Android-Auto-Mediathek und Cover, Downloads, Sleep-Timer (nur Podfang) |
 | `data/FeedParser.kt` | RSS 2.0, RSS 1.0 (RDF) und Atom, Datumsformate |
 | `data/Network.kt` | Abruf, Feed-Suche auf Webseiten, Volltext-Extraktion |
@@ -244,6 +255,7 @@ Pfade relativ zu `core/src/main/java/io/github/mohnstollen/news/`.
 | `data/NextcloudLogin.kt` | Anmeldung: Login Flow v2, Anmelde-QR-Code lesen und dekodieren |
 | `data/Repository.kt` | Aktualisieren, Abonnements, Artikelstatus |
 | `work/RefreshWorker.kt` | Hintergrund-Aktualisierung mit WorkManager |
+| `work/SyncWorker.kt` | Abgleich beim Öffnen und kurz nach Änderungen (nur Podfang) |
 | `work/Notifier.kt` | Benachrichtigung über neue Artikel bzw. Folgen, mit Knöpfen in Podfang |
 | `widget/` | Startbildschirm-Widgets: Artikel mit Auswahl pro Widget (News), Player (Podfang) |
 | `ui/QrScanner.kt` | Kamera-Ansicht für den QR-Code |

@@ -38,6 +38,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.mohnstollen.news.ui.MainActivity
 import io.github.mohnstollen.news.ui.container
+import io.github.mohnstollen.news.work.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,6 +127,9 @@ class PlaybackService : MediaLibraryService() {
         main.launch { container.sleepTimer.mode.collect(::onSleepTimer) }
         // Back where it was: Android may end the service while paused, e.g. to save power.
         main.launch { restoreLastEpisode() }
+        // Started without the app's screens (car, headset, widget): what did other devices do?
+        SyncWorker.onOpen(this)
+        main.launch { repo.remotePlays.collect(::followRemotePlay) }
         // A car showing the queue or the inbox shows them as they change.
         main.launch {
             repo.queueDao.observeIds().distinctUntilChanged().drop(1).collect { ids ->
@@ -172,6 +176,17 @@ class PlaybackService : MediaLibraryService() {
         // Something else was asked for in the meantime.
         if (player.mediaItemCount > 0) return
         player.setMediaItem(item, start)
+    }
+
+    /**
+     * The loaded episode was heard further on another device: go there, or unload it if it was
+     * finished. Not while it plays here.
+     */
+    private suspend fun followRemotePlay(articleId: Long) {
+        val article = repo.articleDao.byId(articleId) ?: return
+        val player = session?.player ?: return
+        if (currentArticleId() != articleId || player.playWhenReady) return
+        if (article.playedAt > 0) player.clearMediaItems() else player.seekTo(article.playPosition)
     }
 
     /** The podcast whose own speed is in effect; null while the app's speed is. */
@@ -428,6 +443,8 @@ class PlaybackService : MediaLibraryService() {
                 savePosition()
                 logListening()
                 listeningId = null
+                // Paused, not just waiting for data: another device may go on from here.
+                if (session?.player?.playWhenReady == false) SyncWorker.afterChange(this@PlaybackService)
             }
         }
 
@@ -466,12 +483,12 @@ class PlaybackService : MediaLibraryService() {
             val stopHere = timer.mode.value == SleepTimer.Mode.EndOfEpisode
             if (stopHere) timer.cancel()
             write {
+                // Before setPlayed takes the finished episode out of the queue, and with it its place.
+                val next = repo.nextInQueue(id)
                 repo.setPlayed(id, true)
                 repo.logListening(id, 0, 0, finished = true)
                 downloads.onPlayed(id)
-                if (stopHere) return@write
-                // setPlayed took the finished episode out of the queue.
-                val next = repo.nextInQueue(id) ?: return@write
+                if (stopHere || next == null) return@write
                 withContext(Dispatchers.Main) { playFromQueue(next) }
             }
         }

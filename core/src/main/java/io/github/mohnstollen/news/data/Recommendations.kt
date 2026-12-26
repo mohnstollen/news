@@ -49,10 +49,23 @@ class Recommender(
             .addQueryParameter("limit", limit.toString())
             .addQueryParameter("term", term.trim())
             .build()
+        podcasts(url)
+    }
+
+    /** The podcast with Apple's id [id]; null if the catalogue has it no more or without a feed. */
+    suspend fun lookup(id: String): CatalogPodcast? = withContext(Dispatchers.IO) {
+        val url = baseUrl.newBuilder().addPathSegment("lookup")
+            .addQueryParameter("id", id)
+            .addQueryParameter("entity", "podcast")
+            .addQueryParameter("country", country)
+            .build()
+        podcasts(url).firstOrNull()
+    }
+
+    private fun podcasts(url: HttpUrl): List<CatalogPodcast> =
         http.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Katalog nicht erreichbar (HTTP ${response.code})")
-            val results = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                ?: return@withContext emptyList()
+            val results = JSONObject(response.body?.string().orEmpty()).optJSONArray("results") ?: return emptyList()
             (0 until results.length()).mapNotNull { i ->
                 val o = results.getJSONObject(i)
                 val feedUrl = o.optString("feedUrl").takeIf { it.startsWith("http") } ?: return@mapNotNull null
@@ -68,7 +81,6 @@ class Recommender(
                 )
             }
         }
-    }
 
     /** The subscribed podcasts suggestions can start from, the most listened first. */
     suspend fun seeds(): List<Feed> = withContext(Dispatchers.IO) {

@@ -2,6 +2,8 @@ package io.github.mohnstollen.news.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,10 +46,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mohnstollen.news.data.CatalogPodcast
+import io.github.mohnstollen.news.data.ChartEntry
+import io.github.mohnstollen.news.data.ChartList
+import io.github.mohnstollen.news.data.Charts
 import io.github.mohnstollen.news.data.FeedException
 import io.github.mohnstollen.news.data.PodcastPreview
 import io.github.mohnstollen.news.data.Recommendation
@@ -61,10 +70,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * Finds podcasts in Apple's public catalogue: by search, or suggested from the subscribed ones.
+ * Finds podcasts in Apple's public catalogue: by search, or suggested from the subscribed ones;
+ * and lists the charts and what is new in ARD Sounds.
  * Nothing is sent before the user asks for it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverScreen(onBack: () -> Unit) {
     val container = LocalContext.current.container
@@ -82,6 +92,28 @@ fun DiscoverScreen(onBack: () -> Unit) {
     var seed by rememberSaveable { mutableStateOf<Long?>(null) }
     var seedMenu by remember { mutableStateOf(false) }
     var previewOf by remember { mutableStateOf<CatalogPodcast?>(null) }
+    var chartList by remember { mutableStateOf<ChartList?>(null) }
+    var chart by remember { mutableStateOf<List<ChartEntry>>(emptyList()) }
+    var chartLoading by remember { mutableStateOf(false) }
+    var chartError by remember { mutableStateOf<String?>(null) }
+    var openEntry by remember { mutableStateOf<ChartEntry?>(null) }
+    // For the check mark: the lists do not tell the feeds, so by title.
+    val feeds by remember { container.repository.feedDao.observeWithUnread() }.collectAsStateWithLifecycle(emptyList())
+    LaunchedEffect(chartList) {
+        chart = emptyList()
+        chartError = null
+        val list = chartList ?: return@LaunchedEffect
+        chartLoading = true
+        try {
+            chart = container.charts.load(list)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            chartError = "„${list.label}“ lässt sich gerade nicht laden: ${e.message ?: e.javaClass.simpleName}"
+        } finally {
+            chartLoading = false
+        }
+    }
 
     fun run(block: suspend () -> Unit) {
         busy = true
@@ -141,6 +173,52 @@ fun DiscoverScreen(onBack: () -> Unit) {
                         keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) run { results = container.recommender.search(query) } }),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+
+            results?.let { list ->
+                item { SectionHeader(if (list.isEmpty()) "Keine Treffer" else "Suchergebnisse") }
+                items(list, key = { "r" + it.feedUrl }) { podcast ->
+                    PodcastRow(
+                        podcast,
+                        reason = null,
+                        subscribed = podcast.feedUrl in subscribed,
+                        onSubscribe = { subscribe(podcast) },
+                        onOpen = { previewOf = podcast },
+                    )
+                }
+            }
+
+            item {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Charts und Neues", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChartList.entries.forEach { list ->
+                            FilterChip(
+                                selected = chartList == list,
+                                // Tapped again, the list closes.
+                                onClick = { chartList = list.takeIf { it != chartList } },
+                                label = { Text(list.label) },
+                            )
+                        }
+                    }
+                    if (chartLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    chartError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            itemsIndexed(chart, key = { _, it -> "c" + it.id }) { index, entry ->
+                ChartRow(
+                    entry,
+                    // What is new has no ranks.
+                    rank = (index + 1).takeIf { entry.list != ChartList.ARD_NEW },
+                    subscribed = feeds.any { Charts.sameTitle(it.feed.title, entry.title) },
+                    onOpen = { openEntry = entry },
+                )
+            }
+            item {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Ähnliche Podcasts", style = MaterialTheme.typography.titleMedium)
                     ExposedDropdownMenuBox(expanded = seedMenu, onExpandedChange = { seedMenu = it }) {
                         OutlinedTextField(
@@ -176,19 +254,6 @@ fun DiscoverScreen(onBack: () -> Unit) {
                 }
             }
 
-            results?.let { list ->
-                item { SectionHeader(if (list.isEmpty()) "Keine Treffer" else "Suchergebnisse") }
-                items(list, key = { "r" + it.feedUrl }) { podcast ->
-                    PodcastRow(
-                        podcast,
-                        reason = null,
-                        subscribed = podcast.feedUrl in subscribed,
-                        onSubscribe = { subscribe(podcast) },
-                        onOpen = { previewOf = podcast },
-                    )
-                }
-            }
-
             suggestions?.let { list ->
                 item {
                     SectionHeader(
@@ -211,6 +276,17 @@ fun DiscoverScreen(onBack: () -> Unit) {
         }
     }
 
+    openEntry?.let { entry ->
+        ChartEntrySheet(
+            entry,
+            onFound = {
+                openEntry = null
+                previewOf = it
+            },
+            onDismiss = { openEntry = null },
+        )
+    }
+
     previewOf?.let { podcast ->
         PreviewSheet(
             podcast = podcast,
@@ -219,6 +295,81 @@ fun DiscoverScreen(onBack: () -> Unit) {
             onDismiss = { previewOf = null },
         )
     }
+}
+
+/** Looks up the feed of an entry of the charts; [onFound] gets the podcast, otherwise it says why not. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChartEntrySheet(entry: ChartEntry, onFound: (CatalogPodcast) -> Unit, onDismiss: () -> Unit) {
+    val charts = LocalContext.current.container.charts
+    val uriHandler = LocalUriHandler.current
+    var problem by remember(entry) { mutableStateOf<String?>(null) }
+    LaunchedEffect(entry) {
+        try {
+            val podcast = charts.resolve(entry)
+            if (podcast != null) onFound(podcast)
+            else problem = "Für diesen Podcast ist kein Feed zu finden, Podfang kann ihn nicht abonnieren." +
+                if (entry.list == ChartList.APPLE) "" else " Manche Reihen gibt es nur in ARD Sounds oder dort zuerst."
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            problem = "Der Podcast lässt sich gerade nicht laden: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(entry.title, style = MaterialTheme.typography.titleLarge)
+            val text = problem
+            if (text == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                Text(text)
+                entry.pageUrl?.let { url ->
+                    Button(onClick = { uriHandler.openUri(url) }) {
+                        Text(if (entry.list == ChartList.APPLE) "Bei Apple Podcasts ansehen" else "In ARD Sounds ansehen")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartRow(entry: ChartEntry, rank: Int?, subscribed: Boolean, onOpen: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Letzte Folgen ansehen", onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        if (rank != null) {
+            Text(
+                "$rank",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(32.dp),
+            )
+        }
+        Cover(entry.artworkUrl, entry.title, 48.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(entry.author.ifBlank { null }, entry.genre).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (subscribed) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Default.Check, contentDescription = "Abonniert", tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 /** A catalogue podcast's latest episodes and how often it publishes, before subscribing. */

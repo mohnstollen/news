@@ -24,6 +24,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.transform.RoundedCornersTransformation
 import io.github.mohnstollen.news.R
+import io.github.mohnstollen.news.data.PlayOrder
 import io.github.mohnstollen.news.data.QueueItem
 import io.github.mohnstollen.news.data.Repository
 import io.github.mohnstollen.news.data.SettingsStore
@@ -162,7 +163,7 @@ object PlayerWidget {
 
     /**
      * What the widget shows: the loaded episode, or else the first of the queue. The next ones are
-     * the rest of the queue in its order, as "next" plays them.
+     * what follows it in the queue, as "next" plays them.
      */
     fun model(now: NowPlaying?, queue: List<QueueItem>, speed: Float): PlayerWidgetModel {
         fun QueueItem.episode() = WidgetEpisode(id, title, feedTitle, imageUrl ?: feedImageUrl, durationSeconds, playPosition)
@@ -179,7 +180,7 @@ object PlayerWidget {
             )
             else -> queue.firstOrNull()?.episode() ?: return PlayerWidgetModel(current = null)
         }
-        val upNext = queue.filter { it.id != current.id }.take(UP_NEXT).map { it.episode() }
+        val upNext = PlayOrder.upNext(queue, current.id) { it.id }.take(UP_NEXT).map { it.episode() }
         val durationMs = now?.durationMs?.takeIf { it > 0 } ?: current.durationSeconds?.takeIf { it > 0 }?.times(1000)
         val rate = (now?.speed ?: speed).takeIf { it > 0f } ?: 1f
         val position = now?.positionMs ?: current.positionMs
